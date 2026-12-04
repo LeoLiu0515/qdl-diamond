@@ -1,36 +1,31 @@
 """A guided tour that collects the few saved positions needed to work out all the others.
 
-Page 1: tick the cavities that one set has (A1, the top-left one, is ticked for you).
-Then one picture page per position to find: it shows WHICH set and WHICH cavity,
-and three short things to do. The positions asked for are
-  - the first cavity of three sets (the first, the last of the first column, the very last), and
-  - two more cavities inside the first set (far along its first row, far down its last row).
+Page 1: tick the sets of the sample, like a map (the top-left one is ticked for you).
+The program then picks by itself which sets and cavities to use as reference points
+(the sets that are farthest apart), and shows one picture page per position:
+it shows WHICH set and WHICH cavity, and three short things to do.
 """
 import tkinter as tk
 from tkinter import ttk
 
-from qdlutils.applications.qdlmove.cavity_map import MAX_COLUMNS, MAX_ROWS, row_number
-from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, LINE, MUTED, OK, TEXT, make_card
+from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
+                                                      set_name_at, table_position)
+from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, LINE, MUTED, OK, make_card
 
-CELL = 24          # size of one square in the pictures (pixels)
+CELL = 26          # size of one square in the pictures (pixels)
 
 
 def make_steps(cavity_map):
     """The list of (set, row, column, what-it-is) to visit."""
-    s = cavity_map.sample
-    first = '11'
-    first_row, first_column = cavity_map.first_cavity()
-    corners = [first, f"{s['set_rows']}1", f"{s['set_rows']}{s['set_columns']}"]
-    steps = [(name, first_row, first_column, 'set') for i, name in enumerate(corners) if name not in corners[:i]]
-    # Two more cavities inside the first set: as far along the first row as possible,
-    # and as far down as possible (the left-most cavity of the last row).
-    cavities = s['cavities']
-    far_right = max(cavities[first_row])
-    if far_right > first_column:
-        steps.append((first, first_row, far_right, 'inside'))
-    last_row = max(cavities, key=row_number)
-    if last_row != first_row:
-        steps.append((first, last_row, min(cavities[last_row]), 'inside'))
+    anchors = cavity_map.anchor_sets()
+    row, column = cavity_map.first_cavity()
+    steps = [(name, row, column, 'set') for name in anchors]
+    # Two more cavities inside the first anchor set: as far right as possible, and as far down as possible.
+    first_set = anchors[0]
+    if cavity_map.columns()[-1] > column:
+        steps.append((first_set, row, cavity_map.columns()[-1], 'inside'))
+    if cavity_map.row_letters()[-1] != row:
+        steps.append((first_set, cavity_map.row_letters()[-1], column, 'inside'))
     return steps
 
 
@@ -44,6 +39,7 @@ class CalibrationWizard(tk.Toplevel):
         self.map = control.map
         self.steps = []
         self.step_index = 0
+        self.target = None                # (set, row, column) of the page shown
         self.card = make_card(self, '')
         self.card.master.pack_configure(padx=16, pady=16)
         self.show_table_page()
@@ -53,26 +49,24 @@ class CalibrationWizard(tk.Toplevel):
             widget.destroy()
 
     def text(self, text: str, muted: bool = False, pady=(0, 8)):
-        ttk.Label(self.card, text=text, style='Muted.TLabel' if muted else 'Status.TLabel',
-                  wraplength=440, justify='left').pack(side=tk.TOP, anchor='w', pady=pady)
+        label = ttk.Label(self.card, text=text, style='Muted.TLabel' if muted else 'Status.TLabel',
+                          wraplength=440, justify='left')
+        label.pack(side=tk.TOP, anchor='w', pady=pady)
+        return label
 
-    # ---------- page 1: tick the cavities of one set ----------
+    # ---------- page 1: tick the sets ----------
     def show_table_page(self):
         self.clear()
-        self.text('Tick the cavities that one set has.')
-        self.text('Every set has the same shape. The top-left one is already ticked.', muted=True)
+        self.text('Tick the sets your sample has, like a map.')
+        self.text('The top-left one is already ticked.', muted=True)
         table = ttk.Frame(self.card, style='Card.TFrame')
         table.pack(side=tk.TOP, anchor='w', pady=[0, 12])
+        existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
         self.ticks = {}
-        for r in range(MAX_ROWS):
-            row = chr(ord('A') + r)
-            for column in range(1, MAX_COLUMNS + 1):
-                if self.map.configured:
-                    value = self.map.exists(row, column)          # what you ticked last time
-                else:
-                    value = (r == 0 and column == 1)              # first time: only the top-left
-                var = tk.IntVar(value=int(value))
-                ttk.Checkbutton(table, variable=var).grid(row=r, column=column)
+        for row in range(MAX_ROWS):
+            for column in range(MAX_COLUMNS):
+                var = tk.IntVar(value=int((row, column) in existing))
+                ttk.Checkbutton(table, variable=var).grid(row=row, column=column)
                 self.ticks[(row, column)] = var
         self.table_message = ttk.Label(self.card, text='', style='Status.TLabel')
         self.table_message.pack(side=tk.TOP, anchor='w', pady=[0, 6])
@@ -80,15 +74,11 @@ class CalibrationWizard(tk.Toplevel):
             side=tk.TOP, anchor='e')
 
     def after_table_page(self):
-        cavities = {}
-        for (row, column), var in self.ticks.items():
-            if var.get():
-                cavities.setdefault(row, []).append(column)
-        if not cavities:
-            self.table_message.config(text='Tick at least one cavity.')
+        sets = [set_name_at(row, column) for (row, column), var in self.ticks.items() if var.get()]
+        if not sets:
+            self.table_message.config(text='Tick at least one set.')
             return
-        sample = self.map.sample
-        self.map.set_sample(sample['set_rows'], sample['set_columns'], cavities)
+        self.map.set_sample(sets)
         self.control.redraw()
         self.steps = make_steps(self.map)
         self.step_index = 0
@@ -101,12 +91,15 @@ class CalibrationWizard(tk.Toplevel):
             self.show_done_page()
             return
         set_name, row, column, kind = self.steps[self.step_index]
-        self.step = (set_name, row, column)
+        self.target = (set_name, row, column)
 
-        self.text(f'Step {self.step_index + 1} of {len(self.steps)}:  '
-                  f'set {set_name}, cavity {row}{column}', pady=(0, 6))
-        self.draw_picture(set_name, row, column)
+        self.heading = self.text('', pady=(0, 6))
+        self.canvas = tk.Canvas(self.card, bg=CARD, highlightthickness=0)
+        self.canvas.pack(side=tk.TOP, anchor='w', pady=[0, 6])
+        self.draw_picture()
 
+        self.text('Not able to find the blue cavity? Click another circle in the picture and use that one.',
+                  muted=True, pady=(0, 6))
         for number, line in enumerate(['Move the stage to the blue cavity (Micros / Piezos in the main window).',
                                        'Centre on the signal.',
                                        'Press Save position.'], start=1):
@@ -118,43 +111,45 @@ class CalibrationWizard(tk.Toplevel):
         ttk.Button(buttons, text='Skip', command=self.next_step).pack(side=tk.LEFT, padx=8)
         ttk.Button(buttons, text='Close', command=self.destroy).pack(side=tk.RIGHT)
 
-    def draw_picture(self, target_set: str, target_row: str, target_column: int):
-        """Left: the sets of the sample. Right: the cavities of one set. The target is blue."""
-        s = self.map.sample
+    def draw_picture(self):
+        """Left: the sets, shaped like the table you ticked. Right: the cavities of a set. Target = blue."""
+        target_set, target_row, target_column = self.target
+        self.heading.config(text=f'Step {self.step_index + 1} of {len(self.steps)}:  '
+                                 f'{display_name(*self.target)}')
+        canvas = self.canvas
+        canvas.delete('all')
+        positions = {name: table_position(name) for name in self.map.set_names()}
+        n_set_rows = max(r for r, _ in positions.values()) + 1
+        n_set_columns = max(c for _, c in positions.values()) + 1
         rows, columns = self.map.row_letters(), self.map.columns()
-        gap = 50
-        left_width = s['set_columns'] * CELL + 2
-        right_width = len(columns) * CELL + 2
-        height = max(s['set_rows'], len(rows)) * CELL + 4
-        canvas = tk.Canvas(self.card, width=left_width + gap + right_width, height=height,
-                           bg=CARD, highlightthickness=0)
-        canvas.pack(side=tk.TOP, anchor='w', pady=[0, 10])
+        left_width, gap = n_set_columns * CELL + 2, 40
+        canvas.config(width=left_width + gap + len(columns) * CELL + 2,
+                      height=max(n_set_rows, len(rows)) * CELL + 4)
 
-        # the sets
-        for i in range(1, s['set_rows'] + 1):
-            for j in range(1, s['set_columns'] + 1):
-                name = f'{i}{j}'
-                x, y = (j - 1) * CELL + 2, (i - 1) * CELL + 2
-                colour = ACCENT if name == target_set else (OK if self.map.set_has_saved(name) else CARD)
-                canvas.create_rectangle(x, y, x + CELL - 3, y + CELL - 3, outline=LINE if colour == CARD else colour,
-                                        fill=colour, width=1)
-                canvas.create_text(x + (CELL - 3) / 2, y + (CELL - 3) / 2, text=name, font=('TkDefaultFont', 8),
-                                   fill=BG if name == target_set else MUTED)
+        for name, (r, c) in positions.items():
+            x, y = c * CELL + 2, r * CELL + 2
+            colour = ACCENT if name == target_set else (OK if self.map.set_has_saved(name) else CARD)
+            canvas.create_rectangle(x, y, x + CELL - 3, y + CELL - 3, fill=colour,
+                                    outline=LINE if colour == CARD else colour)
+            canvas.create_text(x + (CELL - 3) / 2, y + (CELL - 3) / 2, text=name, font=('TkDefaultFont', 8),
+                               fill=BG if name == target_set else MUTED)
 
-        # the cavities of one set
-        canvas.create_text(left_width + gap / 2, height / 2, text='>', fill=MUTED, font=('TkDefaultFont', 16))
+        canvas.create_text(left_width + gap / 2, 14, text='>', fill=MUTED, font=('TkDefaultFont', 16))
         for r, row in enumerate(rows):
             for c, column in enumerate(columns):
-                if not self.map.exists(row, column):
-                    continue
                 x, y = left_width + gap + c * CELL + 2, r * CELL + 2
                 if (row, column) == (target_row, target_column):
-                    canvas.create_oval(x, y, x + CELL - 5, y + CELL - 5, fill=ACCENT, outline=ACCENT)
+                    item = canvas.create_oval(x, y, x + CELL - 5, y + CELL - 5, fill=ACCENT, outline=ACCENT)
                 else:
-                    canvas.create_oval(x + 3, y + 3, x + CELL - 8, y + CELL - 8, outline=MUTED)
+                    item = canvas.create_oval(x + 3, y + 3, x + CELL - 8, y + CELL - 8, outline=MUTED)
+                canvas.tag_bind(item, '<Button-1>', lambda event, row=row, column=column: self.pick(row, column))
+
+    def pick(self, row: str, column: int):
+        self.target = (self.target[0], row, column)
+        self.draw_picture()
 
     def save_step(self):
-        self.control.save_cavity(*self.step)
+        self.control.save_cavity(*self.target)
         self.next_step()
 
     def next_step(self):

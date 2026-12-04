@@ -1,22 +1,22 @@
 """Remember where cavities are, and work out where the other ones are.
 
-The sample is a grid of SETS (named 11, 12, 21, ... : first digit = row of sets,
-second digit = column of sets). Every set is a grid of CAVITIES (row letter A, B, C, ...
-and column number 1, 2, 3, ...). So 11A02 = set 11, row A, column 2.
+The sample is a grid of SETS (named 11, 12, 21, ... : first digit = how far down, second digit =
+how far across). Every set is a grid of CAVITIES (row letter A, B, C, D and column number
+1, 2, 3 ... 12). So 11A02 = set 11, row A, column 2.
 
-What is stored (file cavities.yaml): the size of these grids, and for every cavity
-you saved, the stage position x, y (micros, in um) and z (piezo, in um).
+What is stored (file cavities.yaml): which sets exist, and for every cavity you saved,
+the stage position x, y (micros, in um) and z (piezo, in um).
 
 How a position is worked out:
   1. The stage position of a cavity is a straight-line formula of five numbers:
          position = O + i*Sd + j*Sr + (column-1)*u + (row)*v
-     i, j  = which set (counted from 0)         Sd, Sr = stage step to the next set down / right
+     i, j  = which set (counted from 0)         Sd, Sr = stage step to the next set down / across
      column, row = which cavity inside the set  u, v   = stage step to the next cavity right / down
      O = position of cavity A1 of set 11.
      The sample is a bit rotated, which is why the steps are not exactly along x and y.
   2. O, Sd, Sr, u, v are found from the cavities you saved (least squares: the best fit
      through all of them). You need 3 sets (not in one line) and 3 cavities of one set
-     (not in one row or column). The Calibrate window walks you through that.
+     (not in one row or column). The Calibrate window works out which ones and walks you through it.
   3. The spacing is not perfectly even. So the guess is corrected by how much the nearest
      saved cavity differed from the formula.
   4. The diamond surface is tilted, so the focus (z) changes with position.
@@ -25,11 +25,12 @@ How a position is worked out:
 import numpy as np
 import yaml
 
-# Before you set anything up: 5 x 2 sets, and every cell of a 4-row set has a cavity.
-# 'cavities' lists, for each row letter, the column numbers where a cavity really exists.
-MAX_ROWS, MAX_COLUMNS = 8, 8           # size of the table you tick in the Calibrate window
-DEFAULT_SAMPLE = {'set_rows': 5, 'set_columns': 2,
-                  'cavities': {chr(ord('A') + r): list(range(1, MAX_COLUMNS + 1)) for r in range(4)}}
+# The table you tick in the Calibrate window has this many rows and columns.
+MAX_ROWS, MAX_COLUMNS = 8, 8
+# Before you set anything up: the sets of the lab sample (5 down on the left, 4 on the right),
+# and 4 rows x 12 columns of cavities in every set (cells that do not exist are just never clicked).
+DEFAULT_SAMPLE = {'sets': ['11', '21', '31', '41', '51', '22', '32', '42', '52'],
+                  'cavity_rows': 4, 'cavity_columns': 12}
 
 
 def display_name(set_name: str, row: str, column: int) -> str:
@@ -41,8 +42,22 @@ def row_number(row: str) -> int:
 
 
 def set_indices(set_name: str):
-    """'11' -> (0, 0)   '52' -> (4, 1)"""
+    """'11' -> (0, 0)   '52' -> (4, 1)   = (how far down, how far across), counted from 0"""
     return int(set_name[0]) - 1, int(set_name[1:]) - 1
+
+
+# The tick table and the pictures show the sets like this: table row = how far across,
+# table column = how far down. So "first row 1-5, second row 2-5" means the sets
+# 11 21 31 41 51 and 22 32 42 52.
+def table_position(set_name: str):
+    """'21' -> (row 0, column 1) of the tick table"""
+    down, across = set_indices(set_name)
+    return across, down
+
+
+def set_name_at(table_row: int, table_column: int) -> str:
+    """The set at a place of the tick table (both counted from 0): (0, 1) -> '21'"""
+    return f'{table_column + 1}{table_row + 1}'
 
 
 class CavityMap:
@@ -64,8 +79,9 @@ class CavityMap:
         except FileNotFoundError:
             return
         saved = data.get('sample') or {}
-        self.configured = 'cavities' in saved
-        self.sample.update({k: v for k, v in saved.items() if k in ('set_rows', 'set_columns', 'cavities')})
+        self.configured = 'sets' in saved
+        self.sample.update({k: v for k, v in saved.items() if k in ('sets', 'cavity_rows', 'cavity_columns')})
+        self.sample['sets'] = [str(name) for name in self.sample['sets']]
         for p in data.get('points') or []:
             key = (str(p['set']), str(p['row']).upper(), int(p['col']))
             self.points[key] = {'x': float(p['x']), 'y': float(p['y']),
@@ -77,34 +93,43 @@ class CavityMap:
             yaml.safe_dump({'sample': self.sample, 'points': records}, f,
                            sort_keys=False, default_flow_style=None)
 
-    def set_sample(self, set_rows: int, set_columns: int, cavities: dict) -> None:
-        """cavities: {row letter: [column numbers that have a cavity]}, same for every set."""
-        self.sample = {'set_rows': set_rows, 'set_columns': set_columns,
-                       'cavities': {row: sorted(columns) for row, columns in cavities.items() if columns}}
+    def set_sample(self, sets: list) -> None:
+        """Remember which sets exist (a list of names like '11')."""
+        self.sample['sets'] = sorted(sets, key=set_indices)
         self.configured = True
         self.save()
 
     # ---------- the names that exist ----------
     def set_names(self):
-        return [f'{i}{j}' for i in range(1, self.sample['set_rows'] + 1)
-                for j in range(1, self.sample['set_columns'] + 1)]
+        return list(self.sample['sets'])
 
     def row_letters(self):
-        """A, B, ... down to the last row that has a cavity."""
-        last = max(row_number(row) for row in self.sample['cavities'])
-        return [chr(ord('A') + i) for i in range(last + 1)]
+        return [chr(ord('A') + i) for i in range(self.sample['cavity_rows'])]
 
     def columns(self):
-        """1, 2, ... up to the last column that has a cavity."""
-        return list(range(1, max(max(cols) for cols in self.sample['cavities'].values()) + 1))
+        return list(range(1, self.sample['cavity_columns'] + 1))
 
     def exists(self, row: str, column: int) -> bool:
-        return column in self.sample['cavities'].get(row, [])
+        return row in self.row_letters() and column in self.columns()
 
     def first_cavity(self):
-        """The top-left cavity of a set: first row that has one, and its smallest column. e.g. ('A', 1)"""
-        row = min(self.sample['cavities'], key=row_number)
-        return row, min(self.sample['cavities'][row])
+        return 'A', 1
+
+    def anchor_sets(self):
+        """The sets to calibrate on: the three that are farthest apart (the biggest triangle).
+        A long thin set of anchors would make the guesses far away less accurate."""
+        names = self.set_names()
+        if len(names) <= 3:
+            return names
+        best, best_area = names[:3], -1.0
+        for a in range(len(names)):
+            for b in range(a + 1, len(names)):
+                for c in range(b + 1, len(names)):
+                    (i1, j1), (i2, j2), (i3, j3) = (set_indices(names[k]) for k in (a, b, c))
+                    area = abs((i2 - i1) * (j3 - j1) - (i3 - i1) * (j2 - j1)) / 2
+                    if area > best_area:
+                        best, best_area = [names[a], names[b], names[c]], area
+        return best
 
     # ---------- saving a position ----------
     def is_saved(self, set_name: str, row: str, column: int) -> bool:
@@ -127,13 +152,10 @@ class CavityMap:
 
     def _used(self):
         """Which of the five numbers can change on this sample (a 1-column sample has no use for j, ...)."""
-        s = self.sample
-        used = [0]
-        for index, size in ((1, s['set_rows']), (2, s['set_columns']),
-                            (3, len(self.columns())), (4, len(self.row_letters()))):
-            if size > 1:
-                used.append(index)
-        return used
+        indices = [set_indices(name) for name in self.sample['sets']]
+        sizes = ((1, len({i for i, _ in indices})), (2, len({j for _, j in indices})),
+                 (3, len(self.columns())), (4, len(self.row_letters())))
+        return [0] + [index for index, size in sizes if size > 1]
 
     def fit(self):
         """Return the fitted numbers (one x column and one y column), or None if not enough points."""

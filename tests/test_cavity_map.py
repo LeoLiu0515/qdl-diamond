@@ -3,7 +3,7 @@ import math
 import os
 import tempfile
 
-from qdlutils.applications.qdlmove.cavity_map import CavityMap, row_number, set_indices
+from qdlutils.applications.qdlmove.cavity_map import CavityMap, row_number, set_indices, set_name_at, table_position
 
 # A made-up sample for testing only: 5 x 2 sets, rotated by 2.5 degrees.
 ANGLE = math.radians(2.5)
@@ -37,14 +37,14 @@ def save_true(m, set_name, row, col, bumpy=False):
     m.save_point(set_name, row, col, x, y, true_z(x, y))
 
 
-# What the Calibrate window asks for: 3 sets' A01, then A08 and D01 inside set 11.
-CALIBRATION = [('11', 'A', 1), ('51', 'A', 1), ('52', 'A', 1), ('11', 'A', 8), ('11', 'D', 1)]
+# What the Calibrate window asks for: 3 sets' A01, then A12 and D01 inside set 11.
+CALIBRATION = [('11', 'A', 1), ('51', 'A', 1), ('52', 'A', 1), ('11', 'A', 12), ('11', 'D', 1)]
 
 
 def test_names():
     m = new_map()
-    assert m.set_names() == ['11', '12', '21', '22', '31', '32', '41', '42', '51', '52']
-    assert m.row_letters() == list('ABCD') and m.columns() == list(range(1, 9))
+    assert m.set_names() == ['11', '21', '31', '41', '51', '22', '32', '42', '52']      # no set 12
+    assert m.row_letters() == list('ABCD') and m.columns() == list(range(1, 13))
 
 
 def test_cannot_guess_before_calibration():
@@ -60,7 +60,7 @@ def test_guess_after_calibration_exact():
     m = new_map()
     for key in CALIBRATION:
         save_true(m, *key)
-    for target in [('11', 'C', 5), ('42', 'B', 6), ('21', 'D', 8), ('12', 'A', 7)]:
+    for target in [('11', 'C', 5), ('42', 'B', 6), ('21', 'D', 8), ('22', 'A', 7)]:
         x, y, z, kind, _ = m.lookup(*target)
         tx, ty = true_position(*target)
         assert kind == 'guessed'
@@ -80,45 +80,52 @@ def test_guess_with_uneven_set_spacing_is_close():
 
 def test_saved_wins_and_file_roundtrip():
     m = new_map()
-    m.set_sample(1, 1, {'A': [1, 2, 3]})              # a tiny sample: one set, one row, three columns
+    m.set_sample(['11'])
     m.save_point('11', 'A', 2, 1, 2, 3)
     m2 = CavityMap(m.path)
-    assert m2.columns() == [1, 2, 3]
+    assert m2.set_names() == ['11'] and m2.configured
     assert m2.lookup('11', 'A', 2)[:4] == (1.0, 2.0, 3.0, 'saved')
 
 
-def test_one_row_sample_needs_only_two_points():
-    m = new_map()
-    m.set_sample(1, 1, {'A': list(range(1, 13))})     # one set, one row of 12 (a file can hold more than the table)
-    m.save_point('11', 'A', 1, 100, 200)
-    m.save_point('11', 'A', 12, 320, 210)
-    x, y, _, kind, _ = m.lookup('11', 'A', 7)
-    assert kind == 'guessed' and abs(x - 220) < 1e-9 and abs(y - (200 + 60 / 11)) < 1e-9   # column 7 is 6 of 11 steps along
+def test_table_ticks_become_set_names():
+    # "first row 1-5, second row 2-5" of the table
+    ticked = [(0, c) for c in range(5)] + [(1, c) for c in range(1, 5)]
+    names = [set_name_at(r, c) for r, c in ticked]
+    assert sorted(names) == ['11', '21', '22', '31', '32', '41', '42', '51', '52']
+    assert [table_position(n) for n in ['11', '21', '22']] == [(0, 0), (0, 1), (1, 1)]
 
 
-def test_ticked_shape_like_the_lab_sample():
-    # row A has columns 1-5, row B has columns 2-5 (no cavity at B1)
+def test_anchor_sets_are_far_apart_and_the_steps_follow():
     m = new_map()
-    m.set_sample(5, 2, {'A': [1, 2, 3, 4, 5], 'B': [2, 3, 4, 5]})
-    assert m.row_letters() == ['A', 'B'] and m.columns() == [1, 2, 3, 4, 5]
-    assert m.exists('A', 1) and not m.exists('B', 1) and m.exists('B', 5)
+    m.set_sample(['11', '21', '31', '41', '51', '22', '32', '42', '52'])
+    anchors = m.anchor_sets()
+    assert '11' in anchors and '51' in anchors and len(anchors) == 3
     from qdlutils.applications.qdlmove.calibration_wizard import make_steps
-    assert make_steps(m) == [('11', 'A', 1, 'set'), ('51', 'A', 1, 'set'), ('52', 'A', 1, 'set'),
-                             ('11', 'A', 5, 'inside'), ('11', 'B', 2, 'inside')]
-    for key in [('11', 'A', 1), ('51', 'A', 1), ('52', 'A', 1), ('11', 'A', 5), ('11', 'B', 2)]:
-        save_true(m, *key)
-    x, y, _, kind, _ = m.lookup('42', 'B', 4)
-    tx, ty = true_position('42', 'B', 4)
+    steps = make_steps(m)
+    assert [s[:3] for s in steps[:3]] == [(a, 'A', 1) for a in anchors]
+    assert steps[3][1:3] == ('A', 12) and steps[4][1:3] == ('D', 1) and steps[3][0] == anchors[0]
+
+
+def test_calibration_from_the_chosen_steps_guesses_everything():
+    m = new_map()
+    m.set_sample(['11', '21', '31', '41', '51', '22', '32', '42', '52'])
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    for set_name, row, col, _ in make_steps(m):
+        save_true(m, set_name, row, col)
+    x, y, _, kind, _ = m.lookup('42', 'C', 5)
+    tx, ty = true_position('42', 'C', 5)
     assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
 
 
-def test_first_cavity_need_not_be_a1():
+def test_one_set_sample_needs_only_the_cavities_of_that_set():
     m = new_map()
-    m.set_sample(5, 2, {'A': [3, 4], 'B': [2, 3, 4]})        # first cavity is A3
-    assert m.first_cavity() == ('A', 3)
-    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
-    steps = make_steps(m)
-    assert steps[0] == ('11', 'A', 3, 'set') and ('11', 'A', 4, 'inside') in steps and ('11', 'B', 2, 'inside') in steps
+    m.set_sample(['11'])
+    assert m.anchor_sets() == ['11']
+    for key in [('11', 'A', 1), ('11', 'A', 12), ('11', 'D', 1)]:
+        save_true(m, *key)
+    x, y, _, kind, _ = m.lookup('11', 'C', 7)
+    tx, ty = true_position('11', 'C', 7)
+    assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
 
 
 if __name__ == '__main__':

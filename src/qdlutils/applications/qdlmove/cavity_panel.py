@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.calibration_wizard import CalibrationWizard
-from qdlutils.applications.qdlmove.cavity_map import CavityMap, display_name
+from qdlutils.applications.qdlmove.cavity_map import CavityMap, display_name, table_position
 from qdlutils.applications.qdlmove.style import TEXT, OK, WARN, ERROR, make_card
 
 logger = logging.getLogger(__name__)
@@ -48,15 +48,16 @@ class CavityView():
                                 wraplength=460, justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
 
-    def draw_sets(self, set_names: list, n_columns: int, on_click):
-        """One button per set, in rows of `n_columns`. Returns {set name: button}."""
+    def draw_sets(self, set_names: list, on_click):
+        """One button per set, placed like the table you ticked. Returns {set name: button}."""
         for widget in self.set_frame.winfo_children():
             widget.destroy()
         buttons = {}
-        for index, name in enumerate(set_names):
+        for name in set_names:
+            row, column = table_position(name)
             button = ttk.Button(self.set_frame, text=name, style='Cell.TButton', width=4,
                                 command=lambda name=name: on_click(name))
-            button.grid(row=index // n_columns, column=index % n_columns, padx=1, pady=1)
+            button.grid(row=row, column=column, padx=1, pady=1)
             buttons[name] = button
         return buttons
 
@@ -104,8 +105,7 @@ class CavityControl():
         if self.set_name not in self.map.set_names():
             self.set_name = self.map.set_names()[0]
         self.selected = None
-        self.set_buttons = self.gui.draw_sets(self.map.set_names(), self.map.sample['set_columns'],
-                                              self.click_set)
+        self.set_buttons = self.gui.draw_sets(self.map.set_names(), self.click_set)
         self.gui.set_label.config(text=f'Cavities of set {self.set_name}')
         self.cavity_buttons = self.gui.draw_cavities(self.map.row_letters(), self.map.columns(), self.map.exists, self.click)
         self.colour_buttons()
