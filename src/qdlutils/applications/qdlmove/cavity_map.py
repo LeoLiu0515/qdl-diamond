@@ -1,23 +1,31 @@
-"""Remember where cavities are, and guess where the other ones are.
+"""Remember where cavities are, and work out where the other ones are.
 
-A cavity is named by three things: its set (like "11"), its row (a letter, "A")
-and its column (a number, 2). People write that as 11A02.
+The sample is a grid of SETS (named 11, 12, 21, ... : first digit = row of sets,
+second digit = column of sets). Every set is a grid of CAVITIES (row letter A, B, C, D
+and column number 1 ... 12). So 11A02 = set 11, row A, column 2.
 
-What is stored (file cavities.yaml): for every cavity you saved, the stage position
-x, y (micros, in um) and z (piezo, in um).
+What is stored (file cavities.yaml): the size of these grids, and for every cavity
+you saved, the stage position x, y (micros, in um) and z (piezo, in um).
 
-How a guess is made:
-  1. Inside one set, going one column to the right moves the stage by a fixed
-     step u = (ux, uy). Going one row down moves it by v = (vx, vy).
-     The sample is a bit rotated, so u and v are not exactly along x and y.
-     We get u and v from cavities you already saved in the same set.
-  2. To guess a cavity, start from any saved cavity in the same set and walk
-     there with u and v.
-  3. The diamond surface is tilted, so the focus (z) changes with position.
+How a position is worked out:
+  1. The stage position of a cavity is a straight-line formula of five numbers:
+         position = O + i*Sd + j*Sr + (column-1)*u + (row)*v
+     i, j  = which set (counted from 0)         Sd, Sr = stage step to the next set down / right
+     column, row = which cavity inside the set  u, v   = stage step to the next cavity right / down
+     O = position of cavity A1 of set 11.
+     The sample is a bit rotated, which is why the steps are not exactly along x and y.
+  2. O, Sd, Sr, u, v are found from the cavities you saved (least squares: the best fit
+     through all of them). You need 3 sets (not in one line) and 3 cavities of one set
+     (not in one row or column). The Calibrate window walks you through that.
+  3. The spacing is not perfectly even. So the guess is corrected by how much the nearest
+     saved cavity differed from the formula.
+  4. The diamond surface is tilted, so the focus (z) changes with position.
      With 3 or more saved z values we fit a plane  z = z0 + a*x + b*y.
 """
 import numpy as np
 import yaml
+
+DEFAULT_SAMPLE = {'set_rows': 5, 'set_columns': 2, 'cavity_rows': 4, 'cavity_columns': 12}
 
 
 def display_name(set_name: str, row: str, column: int) -> str:
@@ -28,21 +36,29 @@ def row_number(row: str) -> int:
     return ord(row.upper()) - ord('A')             # A -> 0, B -> 1, ...
 
 
+def set_indices(set_name: str):
+    """'11' -> (0, 0)   '52' -> (4, 1)"""
+    return int(set_name[0]) - 1, int(set_name[1:]) - 1
+
+
 class CavityMap:
 
     def __init__(self, path: str):
         self.path = path
+        self.sample = dict(DEFAULT_SAMPLE)
         self.points = {}      # (set name, row letter, column) -> {'x': .., 'y': .., 'z': .. or None}
         self.load()
 
     # ---------- the file ----------
     def load(self) -> None:
+        self.sample = dict(DEFAULT_SAMPLE)
         self.points = {}
         try:
             with open(self.path, 'r') as f:
                 data = yaml.safe_load(f) or {}
         except FileNotFoundError:
             return
+        self.sample.update(data.get('sample') or {})
         for p in data.get('points') or []:
             key = (str(p['set']), str(p['row']).upper(), int(p['col']))
             self.points[key] = {'x': float(p['x']), 'y': float(p['y']),
@@ -51,40 +67,69 @@ class CavityMap:
     def save(self) -> None:
         records = [{'set': s, 'row': r, 'col': c, **v} for (s, r, c), v in sorted(self.points.items())]
         with open(self.path, 'w') as f:
-            yaml.safe_dump({'points': records}, f, sort_keys=False, default_flow_style=None)
+            yaml.safe_dump({'sample': self.sample, 'points': records}, f,
+                           sort_keys=False, default_flow_style=None)
 
+    def set_sample(self, set_rows: int, set_columns: int, cavity_rows: int, cavity_columns: int) -> None:
+        self.sample = {'set_rows': set_rows, 'set_columns': set_columns,
+                       'cavity_rows': cavity_rows, 'cavity_columns': cavity_columns}
+        self.save()
+
+    # ---------- the names that exist ----------
+    def set_names(self):
+        return [f'{i}{j}' for i in range(1, self.sample['set_rows'] + 1)
+                for j in range(1, self.sample['set_columns'] + 1)]
+
+    def row_letters(self):
+        return [chr(ord('A') + i) for i in range(self.sample['cavity_rows'])]
+
+    def columns(self):
+        return list(range(1, self.sample['cavity_columns'] + 1))
+
+    # ---------- saving a position ----------
     def is_saved(self, set_name: str, row: str, column: int) -> bool:
         return (set_name, row, column) in self.points
+
+    def set_has_saved(self, set_name: str) -> bool:
+        return any(key[0] == set_name for key in self.points)
 
     def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None) -> None:
         self.points[(set_name, row, column)] = {'x': float(x), 'y': float(y),
                                                 'z': None if z is None else float(z)}
         self.save()
 
-    # ---------- the lattice steps u and v ----------
-    def lattice_steps(self):
-        """Return (u, v), or None if there are not enough saved cavities yet.
+    # ---------- the straight-line formula ----------
+    def _features(self, key):
+        """The numbers the formula multiplies:  [1, i, j, column-1, row]  for one cavity."""
+        set_name, row, column = key
+        i, j = set_indices(set_name)
+        return np.array([1.0, i, j, column - 1, row_number(row)])
 
-        Needs saved cavities in one set that are not all in one row or one column,
-        for example 11A01, 11A02 and 11B01.
-        """
-        equations = []   # each: [delta_column, delta_row, delta_x, delta_y]
-        for set_name in {k[0] for k in self.points}:
-            keys = [k for k in self.points if k[0] == set_name]
-            _, row0, col0 = keys[0]
-            p0 = self.points[keys[0]]
-            for key in keys[1:]:
-                _, row, col = key
-                p = self.points[key]
-                equations.append([col - col0, row_number(row) - row_number(row0),
-                                  p['x'] - p0['x'], p['y'] - p0['y']])
-        if not equations:
+    def _used(self):
+        """Which of the five numbers can change on this sample (a 1-column sample has no use for j, ...)."""
+        s = self.sample
+        used = [0]
+        for index, size in ((1, s['set_rows']), (2, s['set_columns']),
+                            (3, s['cavity_columns']), (4, s['cavity_rows'])):
+            if size > 1:
+                used.append(index)
+        return used
+
+    def fit(self):
+        """Return the fitted numbers (one x column and one y column), or None if not enough points."""
+        used = self._used()
+        keys = list(self.points)
+        if len(keys) < len(used):
             return None
-        eq = np.array(equations, dtype=float)
-        if np.linalg.matrix_rank(eq[:, :2]) < 2:
+        A = np.array([self._features(k)[used] for k in keys])
+        if np.linalg.matrix_rank(A) < len(used):
             return None
-        steps, *_ = np.linalg.lstsq(eq[:, :2], eq[:, 2:], rcond=None)
-        return steps[0], steps[1]          # u, v  (each is an (x, y) pair)
+        xy = np.array([[self.points[k]['x'], self.points[k]['y']] for k in keys])
+        coef, *_ = np.linalg.lstsq(A, xy, rcond=None)
+        return coef
+
+    def _model(self, coef, key):
+        return self._features(key)[self._used()] @ coef
 
     # ---------- guessing z from the tilted surface ----------
     def guess_z(self, x: float, y: float):
@@ -103,30 +148,30 @@ class CavityMap:
     # ---------- the main question: where is this cavity? ----------
     def lookup(self, set_name: str, row: str, column: int):
         """Return (x, y, z, kind, message).  kind is 'saved', 'guessed' or None (cannot say)."""
-        name = display_name(set_name, row, column)
+        key = (set_name, row, column)
+        name = display_name(*key)
 
-        if (set_name, row, column) in self.points:
-            p = self.points[(set_name, row, column)]
+        if key in self.points:
+            p = self.points[key]
             return p['x'], p['y'], p['z'], 'saved', f'{name}: saved position'
 
-        steps = self.lattice_steps()
-        if steps is None:
+        coef = self.fit()
+        if coef is None:
             return None, None, None, None, (
-                f'{name}: no position yet. Move there by hand and press Save here. '
-                'After 3 saved cavities of a set (not all in one row or column) the rest can be guessed.')
-        u, v = steps
+                f'{name}: no position yet. Move there by hand and press Save here, '
+                'or use Calibrate to let the program work out the rest.')
 
-        same_set = [k for k in self.points if k[0] == set_name]
-        if not same_set:
-            return None, None, None, None, (
-                f'{name}: nothing saved in set {set_name} yet. Move there by hand and press Save here.')
-
-        _, row0, col0 = same_set[0]
-        p0 = self.points[same_set[0]]
-        d_col = column - col0
-        d_row = row_number(row) - row_number(row0)
-        x = p0['x'] + d_col * u[0] + d_row * v[0]
-        y = p0['y'] + d_col * u[1] + d_row * v[1]
+        x, y = self._model(coef, key)
+        # Correct by how far off the formula was at the nearest saved cavity (same set first)
+        def distance(other):
+            if other[0] == set_name:
+                return abs(other[2] - column) + abs(row_number(other[1]) - row_number(row))
+            (i1, j1), (i2, j2) = set_indices(other[0]), set_indices(set_name)
+            return 1000 + abs(i1 - i2) + abs(j1 - j2)
+        nearest = min(self.points, key=distance)
+        dx, dy = np.array([self.points[nearest]['x'], self.points[nearest]['y']]) - self._model(coef, nearest)
+        x, y = x + dx, y + dy
         z = self.guess_z(x, y)
         return x, y, z, 'guessed', (
-            f'{name}: GUESSED from {display_name(*same_set[0])}. Fine tune, then press Save here.')
+            f'{name}: GUESSED (from {len(self.points)} saved cavities, nearest {display_name(*nearest)}). '
+            'Fine tune, then press Save here.')
