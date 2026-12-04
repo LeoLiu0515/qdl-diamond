@@ -1,64 +1,116 @@
-"""The "Cavities" part of the qdlmove window: pick a cavity name, press Go, or Save here.
+"""The cavity part of the window: choose a set, click a cavity to go there.
 
-Go   : move the micros (x, y) and the piezo z to that cavity.
-       If the cavity was never saved, the position is a guess (see cavity_map.py).
-Save : remember where the stage is right now under that cavity name.
+Click a cavity   : select it and move the micros (x, y) and the piezo z there.
+                   If the position was never saved it is a guess (see cavity_map.py);
+                   with nothing to guess from, it only selects.
+Save here        : remember where the stage is now as the selected cavity.
+Edit layout      : say which cavities exist in each set (cavity_layout.py, layout.yaml).
 
-Positions are kept in the file `cavities.yaml` in the folder you start the program from.
+Saved positions are kept in cavities.yaml, in the folder you start the program from.
 """
 import logging
 import tkinter as tk
 from tkinter import ttk
 
-from qdlutils.applications.qdlmove.cavity_map import CavityMap
-from qdlutils.applications.qdlmove.style import FONTS, TEXT, OK, WARN, ERROR, make_card
+from qdlutils.applications.qdlmove.cavity_layout import Layout
+from qdlutils.applications.qdlmove.cavity_map import CavityMap, display_name
+from qdlutils.applications.qdlmove.layout_editor import LayoutEditor
+from qdlutils.applications.qdlmove.style import TEXT, OK, WARN, ERROR, make_card
 
 logger = logging.getLogger(__name__)
 
+LAYOUT_FILE = 'layout.yaml'
 CAVITY_FILE = 'cavities.yaml'
-MAX_Z_JUMP_UM = 10.0     # Go will not move the piezo z by more than this in one go (safety)
+MAX_Z_JUMP_UM = 10.0     # a click will not move the piezo z by more than this at once (safety)
 
 
 class CavityView():
     '''The widgets (no logic).'''
 
     def __init__(self, root_frame: tk.Frame):
-        self.base_frame = make_card(root_frame, 'Go to cavity')
+        self.base_frame = make_card(root_frame, 'Cavities')
 
-        self.name_box = ttk.Combobox(self.base_frame, width=10, font=FONTS['title'])   # type e.g. 11A02
-        self.name_box.grid(row=0, column=0, padx=[0, 8], sticky='w')
+        top = ttk.Frame(self.base_frame, style='Card.TFrame')
+        top.pack(side=tk.TOP, fill=tk.X)
+        ttk.Label(top, text='Set').pack(side=tk.LEFT)
+        self.set_box = ttk.Combobox(top, width=8, state='readonly')
+        self.set_box.pack(side=tk.LEFT, padx=8)
+        self.edit_button = ttk.Button(top, text='Edit layout')
+        self.edit_button.pack(side=tk.RIGHT)
 
-        self.go_button = ttk.Button(self.base_frame, text='Go', style='Accent.TButton', width=8)
-        self.go_button.grid(row=0, column=1, padx=4)
-        self.save_button = ttk.Button(self.base_frame, text='Save here', width=10)
-        self.save_button.grid(row=0, column=2, padx=4)
+        self.grid_frame = ttk.Frame(self.base_frame, style='Card.TFrame')
+        self.grid_frame.pack(side=tk.TOP, anchor='w', pady=12)
 
-        self.status = ttk.Label(self.base_frame, text='Type a cavity name like 11A02, then press Enter or Go.',
-                                style='Status.TLabel', wraplength=420, justify='left')
-        self.status.grid(row=1, column=0, columnspan=3, sticky='w', pady=[10, 0])
+        bottom = ttk.Frame(self.base_frame, style='Card.TFrame')
+        bottom.pack(side=tk.TOP, fill=tk.X)
+        self.save_button = ttk.Button(bottom, text='Save here')
+        self.save_button.pack(side=tk.LEFT)
+        self.status = ttk.Label(bottom, text='Click a cavity to go there.', style='Status.TLabel',
+                                wraplength=360, justify='left')
+        self.status.pack(side=tk.LEFT, padx=12)
+
+    def draw_grid(self, layout: Layout, set_name: str, on_click):
+        """Draw one button per existing cavity. Returns {(row, column): button}."""
+        for widget in self.grid_frame.winfo_children():
+            widget.destroy()
+        buttons = {}
+        for column in range(1, layout.n_columns(set_name) + 1):
+            ttk.Label(self.grid_frame, text=str(column), style='Muted.TLabel', anchor='center').grid(
+                row=0, column=column)
+        for r, row in enumerate(layout.rows(set_name), start=1):
+            ttk.Label(self.grid_frame, text=row, style='Axis.TLabel').grid(row=r, column=0, padx=[0, 8])
+            for column in range(1, layout.n_columns(set_name) + 1):
+                if layout.exists(set_name, row, column):
+                    button = ttk.Button(self.grid_frame, text=f'{column}', style='Cell.TButton',
+                                        command=lambda row=row, column=column: on_click(row, column))
+                    button.grid(row=r, column=column, padx=1, pady=1)
+                    buttons[(row, column)] = button
+        return buttons
 
 
 class CavityControl():
-    '''Connects the widgets to the cavity map and to the existing axis controls.'''
+    '''Connects the widgets to the layout, the cavity map and the existing axis controls.'''
 
     def __init__(self, parent, gui: CavityView):
         self.parent = parent          # the PositionControllerApplication
         self.gui = gui
+        self.layout = Layout(LAYOUT_FILE)
         self.map = CavityMap(CAVITY_FILE)
-        logger.info(f'Cavity positions are kept in {CAVITY_FILE} (in the folder you started from).')
+        self.buttons = {}
+        self.selected = None          # (row, column) of the selected cavity in the shown set
+        logger.info(f'Layout is kept in {LAYOUT_FILE}, positions in {CAVITY_FILE} '
+                    '(in the folder you started from).')
 
-        self.gui.go_button.config(command=self.go)
+        self.gui.set_box.bind('<<ComboboxSelected>>', lambda event: self.show_set(self.gui.set_box.get()))
+        self.gui.edit_button.config(command=self.edit_layout)
         self.gui.save_button.config(command=self.save_here)
-        self.gui.name_box.bind('<Return>', self.go)         # Enter in the name box = Go
-        self.refresh_names()
+        self.show_set(self.layout.set_names()[0])
 
-    def refresh_names(self):
-        self.gui.name_box['values'] = sorted(self.map.points)
+    # ---------- what is shown ----------
+    def show_set(self, set_name: str):
+        self.gui.set_box['values'] = self.layout.set_names()
+        self.gui.set_box.set(set_name)
+        self.selected = None
+        self.buttons = self.gui.draw_grid(self.layout, set_name, self.click)
+        self.colour_buttons()
+
+    def colour_buttons(self):
+        set_name = self.gui.set_box.get()
+        for (row, column), button in self.buttons.items():
+            if (row, column) == self.selected:
+                button.config(style='CellSelected.TButton')
+            elif self.map.is_saved(set_name, row, column):
+                button.config(style='CellSaved.TButton')
+            else:
+                button.config(style='Cell.TButton')
 
     def say(self, text: str, color: str = None):
-        """Show a message under the name box. Color: OK (green), WARN (amber), ERROR (red)."""
+        """Show a message. Color: OK (green), WARN (amber), ERROR (red)."""
         self.gui.status.config(text=text, foreground=color or TEXT)
         logger.info(text)
+
+    def edit_layout(self):
+        LayoutEditor(self.parent.root, self.layout, self.gui.set_box.get(), on_done=self.show_set)
 
     # ---------- where the stage is now ----------
     def current_position(self):
@@ -70,25 +122,23 @@ class CavityControl():
 
     # ---------- buttons ----------
     def save_here(self):
-        name = self.gui.name_box.get()
-        try:
-            x, y, z = self.current_position()
-            self.map.save_point(name, x, y, z)
-        except ValueError as error:
-            self.say(str(error), ERROR)
+        if self.selected is None:
+            self.say('Click the cavity you are at first, then press Save here.', ERROR)
             return
-        self.refresh_names()
-        self.say(f'Saved {name.strip().upper()}: x={x:.1f}, y={y:.1f}, z={z:.2f}', OK)
+        set_name = self.gui.set_box.get()
+        row, column = self.selected
+        x, y, z = self.current_position()
+        self.map.save_point(set_name, row, column, x, y, z)
+        self.colour_buttons()
+        self.say(f'Saved {display_name(set_name, row, column)}: x={x:.1f}, y={y:.1f}, z={z:.2f}', OK)
 
-    def go(self, tkinter_event=None):
-        name = self.gui.name_box.get()
-        try:
-            x, y, z, kind, message = self.map.lookup(name)
-        except ValueError as error:
-            self.say(str(error), ERROR)
-            return
+    def click(self, row: str, column: int):
+        set_name = self.gui.set_box.get()
+        self.selected = (row, column)
+        self.colour_buttons()
+        x, y, z, kind, message = self.map.lookup(set_name, row, column)
         if kind is None:
-            self.say(message, ERROR)
+            self.say(message, WARN)          # nothing to go to; only selected
             return
 
         # Use the existing controls, so the window readouts update as usual.

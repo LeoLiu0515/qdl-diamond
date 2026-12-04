@@ -57,6 +57,14 @@ def apply_style(root: tk.Misc) -> None:
     s.configure('Accent.TButton', background=ACCENT, foreground=BG, font=FONTS['bold'], focuscolor=ACCENT)
     s.map('Accent.TButton', background=[('active', '#7AB6FF'), ('pressed', '#3C86E6')])
 
+    # Buttons of the cavity grid: normal, saved (green), selected (blue)
+    s.configure('Cell.TButton', padding=(0, 5), width=3, anchor='center')
+    s.configure('CellSaved.TButton', padding=(0, 5), width=3, anchor='center', background='#2F6B4F')
+    s.map('CellSaved.TButton', background=[('active', '#3A8662')])
+    s.configure('CellSelected.TButton', padding=(0, 5), width=3, anchor='center',
+                background=ACCENT, foreground=BG, font=FONTS['bold'])
+    s.map('CellSelected.TButton', background=[('active', '#7AB6FF')])
+
     s.configure('TEntry', fieldbackground=FIELD, foreground=TEXT, insertcolor=TEXT,
                 bordercolor=LINE, padding=3)
     s.map('TEntry', fieldbackground=[('readonly', '#1A1F25')], foreground=[('readonly', TEXT)],
@@ -66,6 +74,8 @@ def apply_style(root: tk.Misc) -> None:
                 arrowcolor=TEXT, bordercolor=LINE, padding=3)
     s.map('TCombobox', bordercolor=[('focus', ACCENT)], fieldbackground=[('readonly', FIELD)])
 
+    s.configure('TSpinbox', fieldbackground=FIELD, foreground=TEXT, arrowcolor=TEXT, background='#343B46',
+                bordercolor=LINE, padding=3)
     s.configure('TCheckbutton', background=CARD, foreground=TEXT, indicatorcolor=FIELD)
     s.map('TCheckbutton', indicatorcolor=[('selected', ACCENT)], background=[('active', CARD)])
 

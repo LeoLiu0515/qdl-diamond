@@ -1,10 +1,10 @@
 """Remember where cavities are, and guess where the other ones are.
 
-Cavity names look like "11A02": set 11, row A, column 02.
-(Rows are letters A, B, C, D ... and columns are numbers 01, 02, ... )
+A cavity is named by three things: its set (like "11"), its row (a letter, "A")
+and its column (a number, 2). People write that as 11A02.
 
-What is stored: for every cavity you saved, its stage position
-x, y (micros, in um) and z (piezo, in um) in a small yaml file.
+What is stored (file cavities.yaml): for every cavity you saved, the stage position
+x, y (micros, in um) and z (piezo, in um).
 
 How a guess is made:
   1. Inside one set, going one column to the right moves the stage by a fixed
@@ -16,65 +16,68 @@ How a guess is made:
   3. The diamond surface is tilted, so the focus (z) changes with position.
      With 3 or more saved z values we fit a plane  z = z0 + a*x + b*y.
 """
-import re
 import numpy as np
 import yaml
 
 
-NAME_PATTERN = re.compile(r'^(\d+)([A-Za-z])(\d+)$')
+def display_name(set_name: str, row: str, column: int) -> str:
+    return f'{set_name}{row}{column:02d}'          # e.g. 11A02
 
 
-def split_name(name: str):
-    """'11B03' -> ('11', 1, 2)  = (set, row number, column number), counting from 0."""
-    match = NAME_PATTERN.match(name.strip())
-    if match is None:
-        raise ValueError(f'"{name}" is not a cavity name like 11A02')
-    set_id, letter, column = match.groups()
-    return set_id, ord(letter.upper()) - ord('A'), int(column) - 1
+def row_number(row: str) -> int:
+    return ord(row.upper()) - ord('A')             # A -> 0, B -> 1, ...
 
 
 class CavityMap:
 
     def __init__(self, path: str):
         self.path = path
-        self.points = {}          # name -> {'x': .., 'y': .., 'z': .. or None}
+        self.points = {}      # (set name, row letter, column) -> {'x': .., 'y': .., 'z': .. or None}
         self.load()
 
     # ---------- the file ----------
     def load(self) -> None:
+        self.points = {}
         try:
             with open(self.path, 'r') as f:
-                self.points = yaml.safe_load(f) or {}
+                data = yaml.safe_load(f) or {}
         except FileNotFoundError:
-            self.points = {}
+            return
+        for p in data.get('points') or []:
+            key = (str(p['set']), str(p['row']).upper(), int(p['col']))
+            self.points[key] = {'x': float(p['x']), 'y': float(p['y']),
+                                'z': None if p.get('z') is None else float(p['z'])}
 
     def save(self) -> None:
+        records = [{'set': s, 'row': r, 'col': c, **v} for (s, r, c), v in sorted(self.points.items())]
         with open(self.path, 'w') as f:
-            yaml.safe_dump(self.points, f, sort_keys=True)
+            yaml.safe_dump({'points': records}, f, sort_keys=False, default_flow_style=None)
 
-    def save_point(self, name: str, x: float, y: float, z: float = None) -> None:
-        split_name(name)          # raises an error if the name is not valid
-        name = name.strip().upper()
-        self.points[name] = {'x': float(x), 'y': float(y),
-                             'z': None if z is None else float(z)}
+    def is_saved(self, set_name: str, row: str, column: int) -> bool:
+        return (set_name, row, column) in self.points
+
+    def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None) -> None:
+        self.points[(set_name, row, column)] = {'x': float(x), 'y': float(y),
+                                                'z': None if z is None else float(z)}
         self.save()
 
     # ---------- the lattice steps u and v ----------
     def lattice_steps(self):
         """Return (u, v), or None if there are not enough saved cavities yet.
 
-        Needs two saved cavities in the same set that differ in BOTH row and column
-        (or three that are not in a line), e.g. 11A01, 11A02 and 11B01.
+        Needs saved cavities in one set that are not all in one row or one column,
+        for example 11A01, 11A02 and 11B01.
         """
         equations = []   # each: [delta_column, delta_row, delta_x, delta_y]
-        for set_id in {split_name(n)[0] for n in self.points}:
-            names = [n for n in self.points if split_name(n)[0] == set_id]
-            _, row0, col0 = split_name(names[0])
-            p0 = self.points[names[0]]
-            for n in names[1:]:
-                _, row, col = split_name(n)
-                p = self.points[n]
-                equations.append([col - col0, row - row0, p['x'] - p0['x'], p['y'] - p0['y']])
+        for set_name in {k[0] for k in self.points}:
+            keys = [k for k in self.points if k[0] == set_name]
+            _, row0, col0 = keys[0]
+            p0 = self.points[keys[0]]
+            for key in keys[1:]:
+                _, row, col = key
+                p = self.points[key]
+                equations.append([col - col0, row_number(row) - row_number(row0),
+                                  p['x'] - p0['x'], p['y'] - p0['y']])
         if not equations:
             return None
         eq = np.array(equations, dtype=float)
@@ -97,30 +100,33 @@ class CavityMap:
         (z0, a, b), *_ = np.linalg.lstsq(A, z, rcond=None)
         return z0 + a * x + b * y
 
-    # ---------- the main question: where is cavity "name"? ----------
-    def lookup(self, name: str):
+    # ---------- the main question: where is this cavity? ----------
+    def lookup(self, set_name: str, row: str, column: int):
         """Return (x, y, z, kind, message).  kind is 'saved', 'guessed' or None (cannot say)."""
-        set_id, row, col = split_name(name)
-        name = name.strip().upper()
+        name = display_name(set_name, row, column)
 
-        if name in self.points:
-            p = self.points[name]
+        if (set_name, row, column) in self.points:
+            p = self.points[(set_name, row, column)]
             return p['x'], p['y'], p['z'], 'saved', f'{name}: saved position'
 
         steps = self.lattice_steps()
         if steps is None:
             return None, None, None, None, (
-                'Cannot guess yet. Save two or three cavities of one set first '
-                '(for example A01, A02 and B01).')
+                f'{name}: no position yet. Move there by hand and press Save here. '
+                'After 3 saved cavities of a set (not all in one row or column) the rest can be guessed.')
         u, v = steps
 
-        same_set = [n for n in self.points if split_name(n)[0] == set_id]
+        same_set = [k for k in self.points if k[0] == set_name]
         if not same_set:
-            return None, None, None, None, f'No saved cavity in set {set_id} yet. Save one first (e.g. {set_id}A01).'
+            return None, None, None, None, (
+                f'{name}: nothing saved in set {set_name} yet. Move there by hand and press Save here.')
 
-        _, row0, col0 = split_name(same_set[0])
+        _, row0, col0 = same_set[0]
         p0 = self.points[same_set[0]]
-        x = p0['x'] + (col - col0) * u[0] + (row - row0) * v[0]
-        y = p0['y'] + (col - col0) * u[1] + (row - row0) * v[1]
+        d_col = column - col0
+        d_row = row_number(row) - row_number(row0)
+        x = p0['x'] + d_col * u[0] + d_row * v[0]
+        y = p0['y'] + d_col * u[1] + d_row * v[1]
         z = self.guess_z(x, y)
-        return x, y, z, 'guessed', f'{name}: GUESSED from {same_set[0]}. Fine tune, then Save.'
+        return x, y, z, 'guessed', (
+            f'{name}: GUESSED from {display_name(*same_set[0])}. Fine tune, then press Save here.')
