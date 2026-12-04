@@ -58,10 +58,10 @@ def apply_style(root: tk.Misc) -> None:
     s.map('Accent.TButton', background=[('active', '#7AB6FF'), ('pressed', '#3C86E6')])
 
     # Buttons of the cavity grid: normal, saved (green), selected (blue)
-    s.configure('Cell.TButton', padding=(0, 5), width=3, anchor='center')
-    s.configure('CellSaved.TButton', padding=(0, 5), width=3, anchor='center', background='#2F6B4F')
+    s.configure('Cell.TButton', padding=(0, 2), anchor='center')
+    s.configure('CellSaved.TButton', padding=(0, 2), anchor='center', background='#2F6B4F')
     s.map('CellSaved.TButton', background=[('active', '#3A8662')])
-    s.configure('CellSelected.TButton', padding=(0, 5), width=3, anchor='center',
+    s.configure('CellSelected.TButton', padding=(0, 2), anchor='center',
                 background=ACCENT, foreground=BG, font=FONTS['bold'])
     s.map('CellSelected.TButton', background=[('active', '#7AB6FF')])
 

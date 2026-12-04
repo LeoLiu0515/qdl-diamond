@@ -24,28 +24,38 @@ MAX_Z_JUMP_UM = 10.0     # a click will not move the piezo z by more than this a
 
 
 class CavityView():
-    '''The widgets (no logic).'''
+    '''The widgets (no logic).
+
+    Sets are shown like the table you ticked. Inside a set the letters A, B, C, D are the
+    vertical lines (left to right) and the numbers 1, 2, 3 ... count down each line.
+    '''
 
     def __init__(self, root_frame: tk.Frame):
         self.base_frame = make_card(root_frame, 'Cavities')
 
-        ttk.Label(self.base_frame, text='Sets', style='Muted.TLabel').pack(side=tk.TOP, anchor='w')
-        self.set_frame = ttk.Frame(self.base_frame, style='Card.TFrame')
-        self.set_frame.pack(side=tk.TOP, anchor='w', pady=[2, 10])
+        body = ttk.Frame(self.base_frame, style='Card.TFrame')
+        body.pack(side=tk.TOP, anchor='w')
+        sets_part = ttk.Frame(body, style='Card.TFrame')
+        sets_part.pack(side=tk.LEFT, anchor='n', padx=[0, 24])
+        ttk.Label(sets_part, text='Sets', style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 4])
+        self.set_frame = ttk.Frame(sets_part, style='Card.TFrame')
+        self.set_frame.pack(side=tk.TOP, anchor='w')
 
-        self.set_label = ttk.Label(self.base_frame, text='', style='Muted.TLabel')
-        self.set_label.pack(side=tk.TOP, anchor='w')
-        self.grid_frame = ttk.Frame(self.base_frame, style='Card.TFrame')
-        self.grid_frame.pack(side=tk.TOP, anchor='w', pady=[2, 10])
+        cavities_part = ttk.Frame(body, style='Card.TFrame')
+        cavities_part.pack(side=tk.LEFT, anchor='n')
+        self.set_label = ttk.Label(cavities_part, text='', style='Muted.TLabel')
+        self.set_label.pack(side=tk.TOP, anchor='w', pady=[0, 4])
+        self.grid_frame = ttk.Frame(cavities_part, style='Card.TFrame')
+        self.grid_frame.pack(side=tk.TOP, anchor='w')
 
         bottom = ttk.Frame(self.base_frame, style='Card.TFrame')
-        bottom.pack(side=tk.TOP, fill=tk.X)
+        bottom.pack(side=tk.TOP, fill=tk.X, pady=[12, 0])
         self.save_button = ttk.Button(bottom, text='Save here')
         self.save_button.pack(side=tk.LEFT)
         self.calibrate_button = ttk.Button(bottom, text='Calibrate...', style='Accent.TButton')
         self.calibrate_button.pack(side=tk.LEFT, padx=8)
         self.status = ttk.Label(self.base_frame, text='Click a cavity to go there.', style='Status.TLabel',
-                                wraplength=460, justify='left')
+                                wraplength=330, justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
 
     def draw_sets(self, set_names: list, on_click):
@@ -62,22 +72,24 @@ class CavityView():
         return buttons
 
     def draw_cavities(self, rows: list, columns: list, exists, on_click):
-        """One button per cavity that exists (exists(row, column) tells). Returns {(row letter, column): button}."""
+        """One button per cavity that exists (exists(row, column) tells).
+        `rows` are the letters (drawn left to right), `columns` the numbers (drawn top to bottom).
+        Returns {(letter, number): button}."""
         for widget in self.grid_frame.winfo_children():
             widget.destroy()
         buttons = {}
-        for column in columns:
-            ttk.Label(self.grid_frame, text=str(column), style='Muted.TLabel', anchor='center').grid(
-                row=0, column=column)
-        for r, row in enumerate(rows, start=1):
-            ttk.Label(self.grid_frame, text=row, style='Axis.TLabel').grid(row=r, column=0, padx=[0, 8])
-            for column in columns:
-                if not exists(row, column):
+        for x, letter in enumerate(rows, start=1):
+            ttk.Label(self.grid_frame, text=letter, style='Axis.TLabel', anchor='center').grid(row=0, column=x)
+        for y, number in enumerate(columns, start=1):
+            ttk.Label(self.grid_frame, text=str(number), style='Muted.TLabel', width=3, anchor='e').grid(
+                row=y, column=0, padx=[0, 6])
+            for x, letter in enumerate(rows, start=1):
+                if not exists(letter, number):
                     continue                      # no cavity here: leave the cell empty
-                button = ttk.Button(self.grid_frame, text=str(column), style='Cell.TButton', width=3,
-                                    command=lambda row=row, column=column: on_click(row, column))
-                button.grid(row=r, column=column, padx=1, pady=1)
-                buttons[(row, column)] = button
+                button = ttk.Button(self.grid_frame, text=f'{letter}{number}', style='Cell.TButton', width=4,
+                                    command=lambda letter=letter, number=number: on_click(letter, number))
+                button.grid(row=y, column=x, padx=1, pady=1)
+                buttons[(letter, number)] = button
         return buttons
 
 

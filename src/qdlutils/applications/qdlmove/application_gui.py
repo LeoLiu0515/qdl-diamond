@@ -20,6 +20,10 @@ class PositionControllerApplicationView():
 
         frame = ttk.Frame(main_window, style='Window.TFrame')
         frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=16, pady=16)
+        left = ttk.Frame(frame, style='Window.TFrame')       # the cavities
+        left.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[0, 16])
+        right = ttk.Frame(frame, style='Window.TFrame')      # the stage axes
+        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor='n')
 
         # ===============================================================================
         # Edit here to add more controllers
@@ -28,13 +32,13 @@ class PositionControllerApplicationView():
         # This creates a GUI element for the specified axes with the provided names.
         # You must make a controller of the right type and with correct associations
         # in order for the GUI to work properly.
-        self.cavity_view = CavityView(root_frame=frame)
-        self.micros_view = TwoAxisApplicationView(root_frame=frame,
+        self.cavity_view = CavityView(root_frame=left)
+        self.micros_view = TwoAxisApplicationView(root_frame=right,
                                                   title='Micros (um)',
                                                   axis_1_label='X',
                                                   axis_2_label='Y',
                                                   key_hint='Arrow keys: left/right = X, up/down = Y')
-        self.piezos_view = ThreeAxisApplicationView(root_frame=frame,
+        self.piezos_view = ThreeAxisApplicationView(root_frame=right,
                                                     title='Piezos (um)',
                                                     axis_1_label='X',
                                                     axis_2_label='Y',

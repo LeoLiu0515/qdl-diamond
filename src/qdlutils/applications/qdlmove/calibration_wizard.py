@@ -12,7 +12,7 @@ from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, dis
                                                       set_name_at, table_position)
 from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, LINE, MUTED, OK, make_card
 
-CELL = 26          # size of one square in the pictures (pixels)
+CELL = 22          # size of one square in the pictures (pixels)
 
 
 def make_steps(cavity_map):
@@ -121,10 +121,10 @@ class CalibrationWizard(tk.Toplevel):
         positions = {name: table_position(name) for name in self.map.set_names()}
         n_set_rows = max(r for r, _ in positions.values()) + 1
         n_set_columns = max(c for _, c in positions.values()) + 1
-        rows, columns = self.map.row_letters(), self.map.columns()
+        letters, numbers = self.map.row_letters(), self.map.columns()
         left_width, gap = n_set_columns * CELL + 2, 40
-        canvas.config(width=left_width + gap + len(columns) * CELL + 2,
-                      height=max(n_set_rows, len(rows)) * CELL + 4)
+        canvas.config(width=left_width + gap + len(letters) * CELL + 2,
+                      height=max(n_set_rows, len(numbers)) * CELL + 4)
 
         for name, (r, c) in positions.items():
             x, y = c * CELL + 2, r * CELL + 2
@@ -135,9 +135,9 @@ class CalibrationWizard(tk.Toplevel):
                                fill=BG if name == target_set else MUTED)
 
         canvas.create_text(left_width + gap / 2, 14, text='>', fill=MUTED, font=('TkDefaultFont', 16))
-        for r, row in enumerate(rows):
-            for c, column in enumerate(columns):
-                x, y = left_width + gap + c * CELL + 2, r * CELL + 2
+        for x_index, row in enumerate(letters):            # letters = vertical lines, left to right
+            for y_index, column in enumerate(numbers):     # numbers count down each line
+                x, y = left_width + gap + x_index * CELL + 2, y_index * CELL + 2
                 if (row, column) == (target_row, target_column):
                     item = canvas.create_oval(x, y, x + CELL - 5, y + CELL - 5, fill=ACCENT, outline=ACCENT)
                 else:
