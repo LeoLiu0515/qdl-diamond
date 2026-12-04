@@ -10,6 +10,9 @@ from qdlutils.applications.qdlmove.cavity_panel import CavityView
 from qdlutils.applications.qdlmove.style import apply_style, make_card
 
 
+DEFAULT_STEP_UM = 10          # how far one arrow-key press moves each axis, until you type another number
+
+
 class PositionControllerApplicationView():
     '''
     Main Application GUI which houses the individual controller GUIs.
@@ -117,7 +120,7 @@ class AxisPanelView():
             set_button.grid(row=number, column=3, padx=[0, 10], pady=4)
 
             step_entry = ttk.Entry(self.base_frame, width=6, justify='right')
-            step_entry.insert(0, 0)
+            step_entry.insert(0, DEFAULT_STEP_UM)
             step_entry.grid(row=number, column=4, padx=6, pady=4)
 
             # The controllers in main.py look the widgets up by these names
