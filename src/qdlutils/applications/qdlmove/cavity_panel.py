@@ -195,19 +195,31 @@ class CavityControl():
             self.say(message, WARN)          # nothing to go to; only selected
             return
 
-        # Use the existing controls, so the window readouts update as usual.
-        self.set_entry_and_move(self.parent.micros_application, 1, x)
-        self.set_entry_and_move(self.parent.micros_application, 2, y)
-
-        z_note = ''
-        if z is not None:
-            jump = abs(z - self.current_position()[2])
-            if jump <= MAX_Z_JUMP_UM:
-                self.set_entry_and_move(self.parent.piezos_application, 3, z)
-            else:
-                z_note = f'  (z not moved: {jump:.0f} um)'
+        z_note = self.move_stage(x, y, z)
         self.say(message + z_note, OK if kind == 'saved' and not z_note else WARN)
         self.parent.root.focus_set()
+
+    def move_stage(self, x: float, y: float, z: float = None) -> str:
+        """Move the micros to (x, y) and the piezo z to z, through the normal Go to boxes, so the
+        window readouts update as usual. z is only moved if it is a small step (safety).
+        Returns a short note if z was left alone."""
+        self.set_entry_and_move(self.parent.micros_application, 1, x)
+        self.set_entry_and_move(self.parent.micros_application, 2, y)
+        if z is None:
+            return ''
+        jump = abs(z - self.current_position()[2])
+        if jump > MAX_Z_JUMP_UM:
+            return f' z NOT moved (would jump {jump:.1f} um, limit {MAX_Z_JUMP_UM:.0f}).'
+        self.set_entry_and_move(self.parent.piezos_application, 3, z)
+        return ''
+
+    def go_to_saved(self, set_name: str, row: str, column: int) -> bool:
+        """Move to a cavity that was saved. Returns False if it was not saved (then nothing moves)."""
+        if not self.map.is_saved(set_name, row, column):
+            return False
+        x, y, z, _, _ = self.map.lookup(set_name, row, column)
+        self.move_stage(x, y, z)
+        return True
 
     @staticmethod
     def set_entry_and_move(axis_control, axis_number: int, value: float):

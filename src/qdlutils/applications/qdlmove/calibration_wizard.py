@@ -90,6 +90,7 @@ class CalibrationWizard():
         self.steps = []
         self.step_index = 0
         self.target = None                # (set, row, column) of the page shown
+        self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
         self.card = make_card(parent, '')
         self.outer = self.card.master
         self.show_table_page()
@@ -159,6 +160,8 @@ class CalibrationWizard():
         self.target = (set_name, row, column)
 
         self.heading = self.text('', big=True, pady=(0, 6))
+        if self.note:
+            self.text(self.note, muted=True, pady=(0, 6))
         self.canvas = tk.Canvas(self.card, bg=CARD, highlightthickness=0)
         self.canvas.pack(side=tk.TOP, anchor='w', pady=[0, 6])
         self.draw_picture()
@@ -212,7 +215,16 @@ class CalibrationWizard():
         self.next_step()
 
     def next_step(self):
+        previous_kind = self.steps[self.step_index][3]
         self.step_index += 1
+        self.note = ''
+        # After the sets are done, bring the stage back to the first cavity, so that finding the
+        # cavities inside that set starts from there.
+        if self.step_index < len(self.steps) and self.steps[self.step_index][3] == 'inside' \
+                and previous_kind == 'set':
+            first_set, first_row, first_column, _ = self.steps[0]
+            if self.control.go_to_saved(first_set, first_row, first_column):
+                self.note = f'Moved back to {display_name(first_set, first_row, first_column)}.'
         self.show_step_page()
 
     def back(self):
