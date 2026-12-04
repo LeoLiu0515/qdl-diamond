@@ -152,7 +152,7 @@ class CavityControl():
                 button.set_state('normal')
 
     def say(self, text: str, color: str = None):
-        """Show a message. Color: OK (green), WARN (amber), ERROR (red)."""
+        """Show a message. Color: OK (blue), WARN (plain), ERROR (warm red)."""
         self.gui.status.config(text=text, foreground=color or TEXT)
         logger.info(text)
 

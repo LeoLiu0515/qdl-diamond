@@ -1,6 +1,6 @@
 """Colors, fonts and the window title. Everything about how the window LOOKS is in this one file.
 
-The idea: a quiet instrument panel for a dark lab, in the colours of the sample (ink blue and brass).
+The idea: a quiet instrument panel for a dark lab, in calm greys with one soft blue.
 One surface, no boxes around things.
 Groups are separated by space and by type, not by lines. Things you can press or type into
 are slightly raised from the surface. One accent colour, used for the one thing that matters.
@@ -10,33 +10,34 @@ from tkinter import ttk, font as tkfont
 
 APP_TITLE = 'QDL Cavity Navigator'
 
-# The colours come from the sample itself: gold-rimmed cavities on deep ink-blue (see the photo of the
-# cavities). Warm off-white text, one brass accent, everything else quiet.
-BG = '#0C1120'         # the window (and, on purpose, every panel: there are no cards)
+# Calm neutral greys and ONE soft blue. State is shown by brightness and that one blue, not by a
+# rainbow: saved = blue tint, selected = solid blue, guessed = plain text. Only errors get a warm colour.
+BG = '#1F1F1F'         # the window (and, on purpose, every panel: there are no cards)
 CARD = BG
-RAISED = '#171E33'     # buttons and boxes you can use
-HOVER = '#222B47'
-LINE = '#252E4A'       # the rare hairline
+RAISED = '#2B2B2B'     # buttons and boxes you can use
+HOVER = '#363636'
+LINE = '#303030'       # the rare hairline
 FIELD = RAISED
-EDGE = '#8E95AB'
-TEXT = '#EEE9DD'       # 15.5:1 on the window
-MUTED = '#8E95AB'      # 6.3:1 on the window
-ACCENT = '#E2B04C'     # brass: the one thing that matters (the main button, what is selected)
-ACCENT_HOVER = '#EDC468'
-ACCENT_PRESSED = '#C99A38'
-ACCENT_TEXT = '#E2B04C'   # the accent as text on the window (9.4:1)
-ON_ACCENT = '#15110A'     # text on the accent colour (9.4:1)
-OK = '#56D6A8'         # saved (6.9:1 on its fill)
-SAVED_FILL = '#123A32'    # a saved cavity or set: dark green with green text
-SAVED_HOVER = '#1A4D43'
-OFF_PILL = '#2C3555'      # a cavity that is not the target, in the setup pictures
-WARN = '#FF9466'       # guessed, check it
-ERROR = '#FF6B63'      # could not do it
+EDGE = '#9A9A9A'
+TEXT = '#EDEDED'       # 14.1:1 on the window
+MUTED = '#9A9A9A'      # 5.9:1 on the window
+ACCENT = '#7FA6D9'     # the one colour: the main button, what is selected, you are here
+ACCENT_HOVER = '#97B8E2'
+ACCENT_PRESSED = '#6A92C6'
+ACCENT_TEXT = '#7FA6D9'   # the accent as text on the window (6.6:1)
+ON_ACCENT = '#101A28'     # text on the accent colour (7.0:1)
+OK = '#7FA6D9'         # saved: the same blue, as text
+SAVED_FILL = '#2A3646'    # a saved cavity or set: a blue tint of the grey
+SAVED_HOVER = '#344359'
+OFF_PILL = '#3B3B3B'      # a cavity that is not the target, in the setup pictures
+WARN = TEXT            # guessed: plain text (the word "guess" says it)
+ERROR = '#E5877F'      # could not do it (the only warm colour)
 # the map of the sample
-MAP_SET_FILL = '#10172A'
-MAP_SET_LINE = '#2A3556'
-MAP_DOT = '#5A6590'
-MAP_DOT_ROUGH = '#363F62'
+MAP_SET_FILL = '#242424'
+MAP_SET_LINE = '#383838'
+MAP_DOT = '#6E6E6E'
+MAP_DOT_ROUGH = '#454545'
+MAP_SAVED = '#D4D4D4'     # saved cavities are the brightest dots
 
 FONTS = {}             # kept here so Tk does not throw the fonts away
 
@@ -82,7 +83,7 @@ def apply_style(root: tk.Misc) -> None:
     s.configure('Quiet.TButton', background=BG, foreground=ACCENT_TEXT, padding=(10, 6), focuscolor=BG, **flat)
     s.map('Quiet.TButton', background=[('active', RAISED)], bordercolor=[('active', RAISED)],
           lightcolor=[('active', RAISED)], darkcolor=[('active', RAISED)])
-    # Buttons of the sets grid: small tiles; saved ones are tinted green, the shown one is blue
+    # Buttons of the sets grid: small tiles; saved ones are tinted blue, the shown one is solid blue
     s.configure('Cell.TButton', padding=(0, 6), anchor='center')
     s.configure('CellSaved.TButton', padding=(0, 6), anchor='center', background=SAVED_FILL, foreground=OK,
                 bordercolor=SAVED_FILL, lightcolor=SAVED_FILL, darkcolor=SAVED_FILL)

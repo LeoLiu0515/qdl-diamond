@@ -2,7 +2,7 @@
 
 It draws every set (an outline) and every cavity (a dot) where the stage would have to be to
 see it, and a blue marker for where the stage is right now. Move the stage, and the marker moves.
-Green dots are cavities whose position you saved; grey dots are worked out by the program.
+Bright dots are cavities whose position you saved; grey dots are worked out by the program.
 
 Before the setup is done the map shows a rough picture of the sample; it becomes exact as you save
 positions. Up on the map is up in the stage coordinates (y gets bigger upwards), the same way the sets are numbered on the sample.
@@ -13,7 +13,7 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import display_name
 from qdlutils.applications.qdlmove.style import (ACCENT, BG, MAP_DOT, MAP_DOT_ROUGH, MAP_SET_FILL, MAP_SET_LINE,
-                                                 MUTED, OK, make_card)
+                                                 MAP_SAVED, MUTED, make_card)
 
 WIDTH, HEIGHT, MARGIN = 230, 470, 14
 NEAR_UM = 40.0            # "near 11A03" is only shown when the stage is this close to a cavity
@@ -97,11 +97,11 @@ class SampleMap:
                                font=('TkDefaultFont', 8))
 
         # the cavities, drawn like the real ones: small flat capsules, snapped to whole pixels so they
-        # all look the same. Green = saved, blue-grey = worked out (dimmer while it is only a rough picture).
+        # all look the same. Bright = saved, grey = worked out (dimmer while it is only a rough picture).
         for key, (x, y) in self.positions.items():
             sx, sy = (round(v) for v in self.screen(x, y))
             if kinds[key] == 'saved':
-                half, thickness, colour = 5, 4, OK
+                half, thickness, colour = 5, 4, MAP_SAVED
             else:
                 half, thickness, colour = 4, 3, MAP_DOT if kinds[key] == 'guessed' else MAP_DOT_ROUGH
             canvas.create_line(sx - half, sy, sx + half, sy, width=thickness, capstyle='round', fill=colour)

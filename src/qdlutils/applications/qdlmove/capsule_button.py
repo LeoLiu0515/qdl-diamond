@@ -1,7 +1,7 @@
 """A button shaped like a cavity: a flat capsule with a small dot at the left end
 (where the light goes in), like the cavities on the sample.
 
-States: 'normal' (grey), 'saved' (green), 'selected' (blue).
+States: 'normal' (grey), 'saved' (blue tint), 'selected' (solid blue).
 """
 import tkinter as tk
 
