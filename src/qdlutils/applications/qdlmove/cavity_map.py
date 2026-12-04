@@ -46,18 +46,17 @@ def set_indices(set_name: str):
     return int(set_name[0]) - 1, int(set_name[1:]) - 1
 
 
-# The tick table and the pictures show the sets like this: table row = how far across,
-# table column = how far down. So "first row 1-5, second row 2-5" means the sets
-# 11 21 31 41 51 and 22 32 42 52.
+# The tick table and the pictures show the sets as they lie on the sample: table row = how far
+# down, table column = how far across. So ticking column 1 rows 1-5 and column 2 rows 2-5
+# means the sets 11 21 31 41 51 and 22 32 42 52.
 def table_position(set_name: str):
-    """'21' -> (row 0, column 1) of the tick table"""
-    down, across = set_indices(set_name)
-    return across, down
+    """'21' -> (row 1, column 0) of the tick table (counted from 0)"""
+    return set_indices(set_name)
 
 
 def set_name_at(table_row: int, table_column: int) -> str:
-    """The set at a place of the tick table (both counted from 0): (0, 1) -> '21'"""
-    return f'{table_column + 1}{table_row + 1}'
+    """The set at a place of the tick table (both counted from 0): (1, 0) -> '21'"""
+    return f'{table_row + 1}{table_column + 1}'
 
 
 class CavityMap:

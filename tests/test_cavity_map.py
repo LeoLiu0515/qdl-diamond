@@ -88,11 +88,11 @@ def test_saved_wins_and_file_roundtrip():
 
 
 def test_table_ticks_become_set_names():
-    # "first row 1-5, second row 2-5" of the table
-    ticked = [(0, c) for c in range(5)] + [(1, c) for c in range(1, 5)]
+    # first column of the table: rows 1-5 ticked, second column: rows 2-5 ticked
+    ticked = [(r, 0) for r in range(5)] + [(r, 1) for r in range(1, 5)]
     names = [set_name_at(r, c) for r, c in ticked]
-    assert sorted(names) == ['11', '21', '22', '31', '32', '41', '42', '51', '52']
-    assert [table_position(n) for n in ['11', '21', '22']] == [(0, 0), (0, 1), (1, 1)]
+    assert sorted(names) == ['11', '21', '22', '31', '32', '41', '42', '51', '52']      # no set 12
+    assert [table_position(n) for n in ['11', '21', '22']] == [(0, 0), (1, 0), (1, 1)]
 
 
 def test_anchor_sets_are_far_apart_and_the_steps_follow():
