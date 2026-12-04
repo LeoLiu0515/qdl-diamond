@@ -1,6 +1,7 @@
 """Colors, fonts and the window title. Everything about how the window LOOKS is in this one file.
 
-The idea: a quiet instrument panel for a dark lab. One surface, no boxes around things.
+The idea: a quiet instrument panel for a dark lab, in Apple's own neutral dark greys (no colour tint).
+One surface, no boxes around things.
 Groups are separated by space and by type, not by lines. Things you can press or type into
 are slightly raised from the surface. One accent colour, used for the one thing that matters.
 """
@@ -9,20 +10,23 @@ from tkinter import ttk, font as tkfont
 
 APP_TITLE = 'QDL Cavity Navigator'
 
-BG = '#16181C'         # the window (and, on purpose, every panel: there are no cards)
+BG = '#1C1C1E'         # the window (and, on purpose, every panel: there are no cards)
 CARD = BG
-RAISED = '#22262C'     # buttons and boxes you can use
-HOVER = '#2D323A'
-LINE = '#2A2E35'       # the rare hairline
+RAISED = '#2C2C2E'     # buttons and boxes you can use
+HOVER = '#3A3A3C'
+LINE = '#38383A'       # the rare hairline
 FIELD = RAISED
-EDGE = '#8B93A1'       # outline of a box while you type in it is the accent; this is for the rest
-TEXT = '#ECEFF4'       # 15.4:1 on the window
-MUTED = '#8B93A1'      # 5.7:1 on the window
+EDGE = '#98989D'
+TEXT = '#F5F5F7'
+MUTED = '#98989D'
 ACCENT = '#0A84FF'     # the one thing that matters (the main button, what is selected)
-ACCENT_TEXT = '#5AB0FF'   # accent as text on the window (7.7:1)
+ACCENT_TEXT = '#64B5FF'   # accent as text on the window
 OK = '#30D158'         # saved
-WARN = '#FFB340'       # guessed, check it
-ERROR = '#FF6B6B'      # could not do it
+SAVED_FILL = '#1E3A2A'    # a saved cavity / set: dark green with green text
+SAVED_HOVER = '#27503A'
+OFF_PILL = '#48484A'      # a cavity that is not the target, in the setup pictures
+WARN = '#FF9F0A'       # guessed, check it
+ERROR = '#FF453A'      # could not do it
 ON_ACCENT = '#06121F'  # text on the accent colour (5.2:1)
 
 FONTS = {}             # kept here so Tk does not throw the fonts away
@@ -71,9 +75,9 @@ def apply_style(root: tk.Misc) -> None:
           lightcolor=[('active', RAISED)], darkcolor=[('active', RAISED)])
     # Buttons of the sets grid: small tiles; saved ones are tinted green, the shown one is blue
     s.configure('Cell.TButton', padding=(0, 6), anchor='center')
-    s.configure('CellSaved.TButton', padding=(0, 6), anchor='center', background='#1F3D2D', foreground=OK,
-                bordercolor='#1F3D2D', lightcolor='#1F3D2D', darkcolor='#1F3D2D')
-    s.map('CellSaved.TButton', background=[('active', '#27503A')])
+    s.configure('CellSaved.TButton', padding=(0, 6), anchor='center', background=SAVED_FILL, foreground=OK,
+                bordercolor=SAVED_FILL, lightcolor=SAVED_FILL, darkcolor=SAVED_FILL)
+    s.map('CellSaved.TButton', background=[('active', SAVED_HOVER)])
     s.configure('CellSelected.TButton', padding=(0, 6), anchor='center', background=ACCENT, foreground=ON_ACCENT,
                 font=FONTS['bold'], bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT)
     s.map('CellSelected.TButton', background=[('active', '#3D9BFF')])

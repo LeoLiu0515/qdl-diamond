@@ -5,11 +5,12 @@ States: 'normal' (grey), 'saved' (green), 'selected' (blue).
 """
 import tkinter as tk
 
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, FONTS, HOVER, MUTED, OK, ON_ACCENT, RAISED, TEXT)
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, FONTS, HOVER, MUTED, OK, ON_ACCENT, RAISED,
+                                                 SAVED_FILL, SAVED_HOVER, TEXT)
 
 WIDTH, HEIGHT = 58, 22
-FILL = {'normal': RAISED, 'saved': '#1F3D2D', 'selected': ACCENT}
-HOVER_FILL = {'normal': HOVER, 'saved': '#27503A', 'selected': '#3D9BFF'}
+FILL = {'normal': RAISED, 'saved': SAVED_FILL, 'selected': ACCENT}
+HOVER_FILL = {'normal': HOVER, 'saved': SAVED_HOVER, 'selected': '#3D9BFF'}
 INK = {'normal': TEXT, 'saved': OK, 'selected': ON_ACCENT}
 DOT = {'normal': MUTED, 'saved': OK, 'selected': ON_ACCENT}
 

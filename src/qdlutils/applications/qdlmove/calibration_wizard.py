@@ -10,8 +10,8 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, OK, ON_ACCENT, RAISED,
-                                                 make_card)
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, OFF_PILL, ON_ACCENT, RAISED,
+                                                 SAVED_FILL, make_card)
 
 CELL = 22          # size of one set square in the pictures (pixels)
 PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
@@ -187,7 +187,7 @@ class CalibrationWizard():
 
         for name, (r, c) in positions.items():
             x, y = c * CELL + 2, r * CELL + 2
-            colour = ACCENT if name == target_set else ('#1F3D2D' if self.map.set_has_saved(name) else RAISED)
+            colour = ACCENT if name == target_set else (SAVED_FILL if self.map.set_has_saved(name) else RAISED)
             rounded_rectangle(canvas, x, y, x + CELL - 3, y + CELL - 3, 5, fill=colour)
             canvas.create_text(x + (CELL - 3) / 2, y + (CELL - 3) / 2, text=name, font=('TkDefaultFont', 8),
                                fill=ON_ACCENT if name == target_set else MUTED)
@@ -200,7 +200,7 @@ class CalibrationWizard():
                 item = canvas.create_line(x + PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
                                           x + PILL_WIDTH - PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
                                           width=PILL_HEIGHT if is_target else PILL_HEIGHT - 4, capstyle='round',
-                                          fill=ACCENT if is_target else '#3A404A')
+                                          fill=ACCENT if is_target else OFF_PILL)
                 canvas.tag_bind(item, '<Button-1>', lambda event, row=row, column=column: self.pick(row, column))
 
     def pick(self, row: str, column: int):
