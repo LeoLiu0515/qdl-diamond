@@ -5,7 +5,7 @@ Everything about how the window LOOKS is in this one file.
 import tkinter as tk
 from tkinter import ttk, font as tkfont
 
-APP_TITLE = 'QDL Cavity Navigator (test build)'
+APP_TITLE = 'QDL Cavity Navigator'
 
 BG = '#1E2227'       # window background
 CARD = '#272C34'     # panels
@@ -27,10 +27,11 @@ def apply_style(root: tk.Misc) -> None:
     base = tkfont.nametofont('TkDefaultFont')
     base.configure(size=11)
     FONTS['normal'] = base
-    FONTS['bold'] = tkfont.Font(font=base, weight='bold')
-    FONTS['title'] = tkfont.Font(font=base, size=18, weight='bold')
-    FONTS['big'] = tkfont.Font(font=base, size=13, weight='bold')
-    FONTS['small'] = tkfont.Font(font=base, size=9)
+    family = base.actual('family')
+    FONTS['bold'] = tkfont.Font(family=family, size=11, weight='bold')
+    FONTS['title'] = tkfont.Font(family=family, size=20, weight='bold')
+    FONTS['big'] = tkfont.Font(family=family, size=14, weight='bold')
+    FONTS['small'] = tkfont.Font(family=family, size=10)
 
     # Drop-down list of the name box
     root.option_add('*TCombobox*Listbox.background', FIELD)
@@ -44,20 +45,16 @@ def apply_style(root: tk.Misc) -> None:
                 bordercolor=LINE, lightcolor=CARD, darkcolor=CARD, font=base)
 
     s.configure('Window.TFrame', background=BG)
-    s.configure('Card.TFrame', background=CARD)
-    s.configure('Card.TLabelframe', background=CARD, bordercolor=LINE, relief='solid', borderwidth=1)
-    s.configure('Card.TLabelframe.Label', background=CARD, foreground=TEXT, font=FONTS['big'])
+    s.configure('Card.TFrame', background=CARD, bordercolor=LINE, relief='solid', borderwidth=1)
+    s.configure('Section.TLabel', background=BG, foreground=TEXT, font=FONTS['bold'])
 
-    s.configure('Title.TLabel', background=BG, foreground=TEXT, font=FONTS['title'])
-    s.configure('Subtitle.TLabel', background=BG, foreground=MUTED, font=FONTS['small'])
-    s.configure('Badge.TLabel', background=WARN, foreground=BG, font=FONTS['small'], padding=(6, 1))
     s.configure('Muted.TLabel', background=CARD, foreground=MUTED, font=FONTS['small'])
     s.configure('Axis.TLabel', background=CARD, foreground=TEXT, font=FONTS['bold'])
     s.configure('Status.TLabel', background=CARD, foreground=MUTED)
 
-    s.configure('TButton', background='#343B46', foreground=TEXT, bordercolor=LINE, padding=(10, 4))
+    s.configure('TButton', background='#343B46', foreground=TEXT, bordercolor=LINE, padding=(10, 4), focuscolor=CARD)
     s.map('TButton', background=[('active', '#414A58'), ('pressed', '#2E343D')])
-    s.configure('Accent.TButton', background=ACCENT, foreground=BG, font=FONTS['bold'])
+    s.configure('Accent.TButton', background=ACCENT, foreground=BG, font=FONTS['bold'], focuscolor=ACCENT)
     s.map('Accent.TButton', background=[('active', '#7AB6FF'), ('pressed', '#3C86E6')])
 
     s.configure('TEntry', fieldbackground=FIELD, foreground=TEXT, insertcolor=TEXT,
@@ -71,3 +68,13 @@ def apply_style(root: tk.Misc) -> None:
 
     s.configure('TCheckbutton', background=CARD, foreground=TEXT, indicatorcolor=FIELD)
     s.map('TCheckbutton', indicatorcolor=[('selected', ACCENT)], background=[('active', CARD)])
+
+
+def make_card(parent: tk.Misc, title: str) -> ttk.Frame:
+    """A titled panel. Returns the inner frame; put your widgets in it."""
+    outer = ttk.Frame(parent, style='Window.TFrame')
+    outer.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 12])
+    ttk.Label(outer, text=title, style='Section.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 4])
+    card = ttk.Frame(outer, style='Card.TFrame', padding=14)
+    card.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+    return card

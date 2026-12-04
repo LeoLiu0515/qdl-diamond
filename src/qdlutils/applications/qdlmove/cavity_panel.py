@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import CavityMap
-from qdlutils.applications.qdlmove.style import FONTS, TEXT, OK, WARN, ERROR
+from qdlutils.applications.qdlmove.style import FONTS, TEXT, OK, WARN, ERROR, make_card
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +23,7 @@ class CavityView():
     '''The widgets (no logic).'''
 
     def __init__(self, root_frame: tk.Frame):
-        self.base_frame = ttk.LabelFrame(root_frame, text='Go to cavity', style='Card.TLabelframe', padding=12)
-        self.base_frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 10])
+        self.base_frame = make_card(root_frame, 'Go to cavity')
 
         self.name_box = ttk.Combobox(self.base_frame, width=10, font=FONTS['title'])   # type e.g. 11A02
         self.name_box.grid(row=0, column=0, padx=[0, 8], sticky='w')

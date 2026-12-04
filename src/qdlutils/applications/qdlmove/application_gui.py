@@ -7,7 +7,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_panel import CavityView
-from qdlutils.applications.qdlmove.style import APP_TITLE, apply_style
+from qdlutils.applications.qdlmove.style import apply_style, make_card
 
 
 class PositionControllerApplicationView():
@@ -20,13 +20,6 @@ class PositionControllerApplicationView():
 
         frame = ttk.Frame(main_window, style='Window.TFrame')
         frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=16, pady=16)
-
-        # Header
-        header = ttk.Frame(frame, style='Window.TFrame')
-        header.pack(side=tk.TOP, fill=tk.X, pady=[0, 10])
-        ttk.Label(header, text='Cavity Navigator', style='Title.TLabel').pack(side=tk.LEFT)
-        ttk.Label(header, text='TEST BUILD', style='Badge.TLabel').pack(side=tk.LEFT, padx=10)
-        ttk.Label(header, text='Not the standard qdlmove', style='Subtitle.TLabel').pack(side=tk.LEFT)
 
         # ===============================================================================
         # Edit here to add more controllers
@@ -65,8 +58,7 @@ class AxisPanelView():
     '''
 
     def __init__(self, root_frame: tk.Frame, title: str, axis_labels: list, key_hint: str):
-        self.base_frame = ttk.LabelFrame(root_frame, text=title, style='Card.TLabelframe', padding=12)
-        self.base_frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 10])
+        self.base_frame = make_card(root_frame, title)
 
         # Column titles
         for column, text in enumerate(['', 'Now', 'Set to', '', 'Step']):
@@ -80,7 +72,7 @@ class AxisPanelView():
 
             readout = ttk.Entry(self.base_frame, width=10, style='Now.TEntry', justify='right')
             readout.insert(0, 0)
-            readout.config(state='readonly')
+            readout.config(state='readonly', takefocus=False)
             readout.grid(row=row, column=1, padx=4, pady=3)
 
             set_entry = ttk.Entry(self.base_frame, width=10, justify='right')

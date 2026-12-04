@@ -98,6 +98,10 @@ class PositionControllerApplication():
 
         # The cavity panel (Go / Save here) uses the controls above
         self.cavity_application = CavityControl(parent=self, gui=self.view.cavity_view)
+
+        # Arrow-key stepping starts switched on for the micros (only one panel can have it on)
+        self.micros_application.gui.stepping_active.set(1)
+        self.micros_application.toggle_stepping()
         
         # 5. ADD LOGIC FOR NEW TYPES OF HARDWARE
         # If you are using new hardware types (i.e. not `nidaqpizeo` or 
