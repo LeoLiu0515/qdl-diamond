@@ -194,6 +194,18 @@ class CavityMap:
     def _model(self, coef, key):
         return self._features(key)[self._used()] @ coef
 
+    def model_vectors(self):
+        """The fitted formula as five stage vectors (each an (x, y) pair):
+        origin (set 11, first column, row A), step to the set below, step to the set across,
+        step to the next number, step to the next letter. None if there is no fit yet."""
+        coef = self.fit()
+        if coef is None:
+            return None
+        vectors = {feature: np.zeros(2) for feature in range(5)}
+        for row, feature in zip(coef, self._used()):
+            vectors[feature] = row
+        return tuple(vectors[feature] for feature in range(5))
+
     # ---------- guessing z from the tilted surface ----------
     def guess_z(self, x: float, y: float):
         """z at (x, y): plane fit if 3+ saved z values, nearest saved z if fewer, None if none."""

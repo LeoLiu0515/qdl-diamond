@@ -1,6 +1,6 @@
 """A live map of the sample, like a navigation view.
 
-It draws every set (an outline) and every cavity (a dot) where the stage would have to be to
+It draws every set (an outline) and every cavity (a small capsule) where the stage would have to be to
 see it, and a blue marker for where the stage is right now. Move the stage, and the marker moves.
 Bright dots are cavities whose position you saved; grey dots are worked out by the program.
 
@@ -9,9 +9,11 @@ positions. Up on the map is up in the stage coordinates (y gets bigger upwards),
 """
 import math
 import tkinter as tk
+
+import numpy as np
 from tkinter import ttk
 
-from qdlutils.applications.qdlmove.cavity_map import display_name
+from qdlutils.applications.qdlmove.cavity_map import ROUGH_STEPS, display_name, row_number, set_indices
 from qdlutils.applications.qdlmove.style import (ACCENT, BG, MAP_DOT, MAP_DOT_ROUGH, MAP_SET_FILL, MAP_SET_LINE,
                                                  MAP_SAVED, MUTED, make_card)
 
@@ -42,47 +44,70 @@ class SampleMap:
         canvas = self.canvas
         canvas.delete('all')
         rows, columns = cavity_map.row_letters(), cavity_map.columns()
-        fitted = cavity_map.fit() is not None
 
-        # Where every cavity is. Once the setup has found enough positions this is the real
-        # (fitted) layout; before that it is a rough picture of the sample, fixed on the first
-        # saved cavity (or, if nothing is saved yet, on where the stage is now).
-        self.positions, kinds = {}, {}
-        if not fitted:
+        # The straight-line formula for the whole sample: once the setup found enough positions it
+        # is the fitted one; before that it is a rough picture, fixed on the first saved cavity
+        # (or, if nothing is saved yet, on where the stage is now).
+        vectors = cavity_map.model_vectors()
+        self.rough = vectors is None
+        if self.rough:
+            r = ROUGH_STEPS
+            step_down, step_across, step_number, step_letter = (np.array(r[k]) for k in
+                                                                ('set_down', 'set_across', 'number', 'letter'))
             saved = sorted(cavity_map.points)
             if saved:
                 anchor_key = saved[0]
-                anchor_xy = (cavity_map.points[anchor_key]['x'], cavity_map.points[anchor_key]['y'])
+                anchor_xy = np.array([cavity_map.points[anchor_key]['x'], cavity_map.points[anchor_key]['y']])
             else:
                 anchor_key = (cavity_map.set_names()[0], rows[0], columns[0])
                 try:
-                    anchor_xy = tuple(float(v) for v in self.control.current_position()[:2])
+                    anchor_xy = np.array([float(v) for v in self.control.current_position()[:2]])
                 except (AttributeError, TypeError, ValueError):
-                    anchor_xy = (0.0, 0.0)
+                    anchor_xy = np.zeros(2)
+            (i0, j0), column0, row0 = set_indices(anchor_key[0]), anchor_key[2], row_number(anchor_key[1])
+            origin = anchor_xy - (i0 * step_down + j0 * step_across + (column0 - 1) * step_number + row0 * step_letter)
+        else:
+            origin, step_down, step_across, step_number, step_letter = vectors
+
+        def stage_position(set_name, row, column):
+            i, j = set_indices(set_name)
+            return origin + i * step_down + j * step_across + (column - 1) * step_number + row_number(row) * step_letter
+
+        # The map is drawn upright: the sample is a little rotated on the stage, so the picture is
+        # turned back until the cavities of a line run straight down. Lines then really are straight
+        # and rows line up. Everything (dots, outlines, the marker) goes through the same turn.
+        for vector, wanted in ((step_number, -math.pi / 2), (step_down, -math.pi / 2),
+                               (step_letter, 0.0), (step_across, 0.0)):
+            if math.hypot(*vector) > 1e-9:
+                turn = wanted - math.atan2(vector[1], vector[0])
+                break
+        else:
+            turn = 0.0
+        cos_t, sin_t = math.cos(turn), math.sin(turn)
+        upright = lambda x, y: (x * cos_t - y * sin_t, x * sin_t + y * cos_t)
+
+        self.positions, kinds = {}, {}
         for set_name in cavity_map.set_names():
             for row in rows:
                 for column in columns:
                     key = (set_name, row, column)
-                    if cavity_map.is_saved(*key):
-                        self.positions[key] = (cavity_map.points[key]['x'], cavity_map.points[key]['y'])
-                        kinds[key] = 'saved'
-                    elif fitted:
-                        self.positions[key] = cavity_map.lookup(*key)[:2]
-                        kinds[key] = 'guessed'
-                    else:
-                        self.positions[key] = cavity_map.rough_position(key, anchor_key, anchor_xy)
-                        kinds[key] = 'rough'
-        self.rough = not fitted
+                    self.positions[key] = tuple(stage_position(*key))
+                    kinds[key] = 'saved' if cavity_map.is_saved(*key) else ('rough' if self.rough else 'guessed')
 
-        xs = [x for x, _ in self.positions.values()]
-        ys = [y for _, y in self.positions.values()]
+        shown = [upright(*xy) for xy in self.positions.values()]
+        xs, ys = [x for x, _ in shown], [y for _, y in shown]
         x_min, x_max, y_min, y_max = min(xs), max(xs), min(ys), max(ys)
-        scale = min((WIDTH - 2 * MARGIN) / max(x_max - x_min, 1), (HEIGHT - 2 * MARGIN) / max(y_max - y_min, 1))
+        top = MARGIN + 12                                   # room above the first sets for their names
+        scale = min((WIDTH - 2 * MARGIN) / max(x_max - x_min, 1), (HEIGHT - top - MARGIN) / max(y_max - y_min, 1))
         x_offset = (WIDTH - (x_max - x_min) * scale) / 2
-        y_offset = (HEIGHT - (y_max - y_min) * scale) / 2
-        self.screen = lambda x, y: (x_offset + (x - x_min) * scale, y_offset + (y_max - y) * scale)
+        y_offset = top + (HEIGHT - top - MARGIN - (y_max - y_min) * scale) / 2
 
-        # the sets: an outline around the four corner cavities, a little bigger, with the set name
+        def screen(x, y):
+            ux, uy = upright(x, y)
+            return x_offset + (ux - x_min) * scale, y_offset + (y_max - uy) * scale
+        self.screen = screen
+
+        # the sets: a plain outline around the four corner cavities, a little bigger, name above it
         for set_name in cavity_map.set_names():
             corners = [self.positions[(set_name, row, column)] for row, column in
                        [(rows[0], columns[0]), (rows[-1], columns[0]), (rows[-1], columns[-1]), (rows[0], columns[-1])]]
@@ -90,11 +115,10 @@ class SampleMap:
             centre_y = sum(y for _, y in corners) / 4
             points = []
             for x, y in corners:
-                points += self.screen(centre_x + (x - centre_x) * 1.14, centre_y + (y - centre_y) * 1.14)
+                points += [round(v) for v in self.screen(centre_x + (x - centre_x) * 1.14, centre_y + (y - centre_y) * 1.14)]
             canvas.create_polygon(points, fill=MAP_SET_FILL, outline=MAP_SET_LINE)
-            # the set name, inside the outline at the top left (A1 corner)
-            canvas.create_text(points[0] + 5, points[1] + 4, text=set_name, anchor='nw', fill=MUTED,
-                               font=('TkDefaultFont', 8))
+            canvas.create_text((points[0] + points[4]) / 2, min(points[1], points[5]) - 2, text=set_name, anchor='s',
+                               fill=MUTED, font=('TkDefaultFont', 8))
 
         # the cavities, drawn like the real ones: small flat capsules, snapped to whole pixels so they
         # all look the same. Bright = saved, grey = worked out (dimmer while it is only a rough picture).
