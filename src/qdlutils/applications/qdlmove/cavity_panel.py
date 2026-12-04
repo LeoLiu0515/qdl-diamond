@@ -129,6 +129,12 @@ class CavityControl():
         self.cavity_buttons = self.gui.draw_cavities(self.map.row_letters(), self.map.columns(), self.map.exists, self.click)
         self.colour_buttons()
 
+    def redraw_map(self):
+        """Ask the live map to draw the sample again (it only exists once the window is built)."""
+        sample_map = getattr(self, 'sample_map', None)
+        if sample_map is not None:
+            sample_map.redraw()
+
     def colour_buttons(self):
         for name, button in self.set_buttons.items():
             if name == self.set_name:
@@ -158,6 +164,7 @@ class CavityControl():
     def after_calibrate(self):
         self.gui.show()
         self.redraw(self.set_name)
+        self.redraw_map()
 
     # ---------- where the stage is now ----------
     def current_position(self):
@@ -173,6 +180,7 @@ class CavityControl():
         x, y, z = self.current_position()
         self.map.save_point(set_name, row, column, x, y, z)
         self.colour_buttons()
+        self.redraw_map()
         message = f'{display_name(set_name, row, column)} saved'
         self.say(message, OK)
         return message

@@ -24,6 +24,8 @@ class PositionControllerApplicationView():
         left.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[0, 16])
         right = ttk.Frame(frame, style='Window.TFrame')      # the stage axes
         right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor='n')
+        self.map_frame = ttk.Frame(frame, style='Window.TFrame')   # the live map of the sample
+        self.map_frame.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[24, 0])
 
         # ===============================================================================
         # Edit here to add more controllers

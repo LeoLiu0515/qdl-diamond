@@ -12,6 +12,7 @@ from qdlutils.applications.qdlmove.application_gui import (
     )
 from qdlutils.applications.qdlmove.application_controller import MovementController
 from qdlutils.applications.qdlmove.cavity_panel import CavityControl
+from qdlutils.applications.qdlmove.sample_map import SampleMap
 from qdlutils.applications.qdlmove.style import APP_TITLE
 
 from qdlutils.hardware.micrometers.newportmicrometer import NewportMicrometer
@@ -98,6 +99,8 @@ class PositionControllerApplication():
 
         # The cavity panel (Go / Save here) uses the controls above
         self.cavity_application = CavityControl(parent=self, gui=self.view.cavity_view)
+        # The live map of the sample (redrawn by the cavity panel whenever a position is saved)
+        self.cavity_application.sample_map = SampleMap(self.view.map_frame, self.cavity_application)
 
         # Arrow-key stepping starts switched on for the micros (only one panel can have it on)
         self.micros_application.gui.stepping_active.set(1)
