@@ -1,16 +1,16 @@
-"""A guided tour that collects the few saved positions needed to work out all the others.
+"""The setup, shown inside the main window (no pop-up), one page at a time like a phone's first start.
 
 Page 1: tick the sets of the sample, like a map (the top-left one is ticked for you).
-The program then picks by itself which sets and cavities to use as reference points
-(the sets that are farthest apart), and shows one picture page per position:
-it shows WHICH set and WHICH cavity, and three short things to do.
+Then the program picks by itself which sets and cavities to use as reference points
+(the sets that are farthest apart) and shows one page per position: a picture of WHICH set and
+WHICH cavity, and three short things to do. The stage controls stay on the right the whole time.
 """
 import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, LINE, MUTED, OK, make_card
+from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, FONTS, LINE, MUTED, OK, make_card
 
 CELL = 22          # size of one set square in the pictures (pixels)
 PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
@@ -31,37 +31,55 @@ def make_steps(cavity_map):
     return steps
 
 
-class CalibrationWizard(tk.Toplevel):
+class CalibrationWizard():
 
-    def __init__(self, parent: tk.Misc, control):
-        super().__init__(parent)
-        self.title('Calibrate')
-        self.configure(bg=BG)
+    def __init__(self, parent: tk.Misc, control, on_close):
         self.control = control            # the CavityControl
         self.map = control.map
+        self.on_close = on_close          # called when the setup is over (the main view comes back)
         self.steps = []
         self.step_index = 0
         self.target = None                # (set, row, column) of the page shown
-        self.card = make_card(self, '')
-        self.card.master.pack_configure(padx=16, pady=16)
+        self.card = make_card(parent, '')
+        self.outer = self.card.master
         self.show_table_page()
+
+    # ---------- small helpers ----------
+    def close(self):
+        self.outer.destroy()
+        self.on_close()
 
     def clear(self):
         for widget in self.card.winfo_children():
             widget.destroy()
 
-    def text(self, text: str, muted: bool = False, pady=(0, 8)):
+    def text(self, text: str, muted: bool = False, big: bool = False, pady=(0, 8)):
         label = ttk.Label(self.card, text=text, style='Muted.TLabel' if muted else 'Status.TLabel',
-                          wraplength=440, justify='left')
+                          wraplength=330, justify='left')
+        if big:
+            label.config(font=FONTS['big'])
         label.pack(side=tk.TOP, anchor='w', pady=pady)
         return label
+
+    def footer(self, left_buttons: list, continue_text: str, continue_command, dots: str = ''):
+        """Dots (where you are), the big Continue button, and small buttons (Back / Skip / Close)."""
+        bottom = ttk.Frame(self.card, style='Card.TFrame')
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=[16, 0])
+        if dots:
+            ttk.Label(bottom, text=dots, style='Muted.TLabel').pack(side=tk.TOP, pady=[0, 8])
+        ttk.Button(bottom, text=continue_text, style='Accent.TButton', command=continue_command).pack(
+            side=tk.TOP, fill=tk.X, ipady=4)
+        small = ttk.Frame(bottom, style='Card.TFrame')
+        small.pack(side=tk.TOP, fill=tk.X, pady=[8, 0])
+        for text, command, side in left_buttons:
+            ttk.Button(small, text=text, command=command).pack(side=side, padx=[0, 6])
 
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):
         self.clear()
-        self.text('Tick your sets.')
+        self.text('Tick your sets', big=True)
         table = ttk.Frame(self.card, style='Card.TFrame')
-        table.pack(side=tk.TOP, anchor='w', pady=[0, 12])
+        table.pack(side=tk.TOP, anchor='w', pady=[4, 8])
         existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
         self.ticks = {}
         for row in range(MAX_ROWS):
@@ -70,9 +88,9 @@ class CalibrationWizard(tk.Toplevel):
                 ttk.Checkbutton(table, variable=var).grid(row=row, column=column)
                 self.ticks[(row, column)] = var
         self.table_message = ttk.Label(self.card, text='', style='Status.TLabel')
-        self.table_message.pack(side=tk.TOP, anchor='w', pady=[0, 6])
-        ttk.Button(self.card, text='Next', style='Accent.TButton', command=self.after_table_page).pack(
-            side=tk.TOP, anchor='e')
+        self.table_message.pack(side=tk.TOP, anchor='w')
+        buttons = [('Close', self.close, tk.RIGHT)] if self.map.configured else []
+        self.footer(buttons, 'Continue', self.after_table_page)
 
     def after_table_page(self):
         sets = [set_name_at(row, column) for (row, column), var in self.ticks.items() if var.get()]
@@ -94,7 +112,7 @@ class CalibrationWizard(tk.Toplevel):
         set_name, row, column, kind = self.steps[self.step_index]
         self.target = (set_name, row, column)
 
-        self.heading = self.text('', pady=(0, 6))
+        self.heading = self.text('', big=True, pady=(0, 6))
         self.canvas = tk.Canvas(self.card, bg=CARD, highlightthickness=0)
         self.canvas.pack(side=tk.TOP, anchor='w', pady=[0, 6])
         self.draw_picture()
@@ -103,16 +121,14 @@ class CalibrationWizard(tk.Toplevel):
             self.text(f'{number}   {line}', pady=(0, 2))
         self.text("Can't find it? Click another one.", muted=True, pady=(6, 0))
 
-        buttons = ttk.Frame(self.card, style='Card.TFrame')
-        buttons.pack(side=tk.TOP, fill=tk.X, pady=[12, 0])
-        ttk.Button(buttons, text='Save position', style='Accent.TButton', command=self.save_step).pack(side=tk.LEFT)
-        ttk.Button(buttons, text='Skip', command=self.next_step).pack(side=tk.LEFT, padx=8)
-        ttk.Button(buttons, text='Close', command=self.destroy).pack(side=tk.RIGHT)
+        dots = '  '.join('●' if i == self.step_index else '○' for i in range(len(self.steps)))
+        self.footer([('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)],
+                    'Save position', self.save_step, dots)
 
     def draw_picture(self):
         """Left: the sets, shaped like the table you ticked. Right: the cavities of a set. Target = blue."""
         target_set, target_row, target_column = self.target
-        self.heading.config(text=f'{self.step_index + 1} / {len(self.steps)}     {display_name(*self.target)}')
+        self.heading.config(text=display_name(*self.target))
         canvas = self.canvas
         canvas.delete('all')
         positions = {name: table_position(name) for name in self.map.set_names()}
@@ -136,10 +152,10 @@ class CalibrationWizard(tk.Toplevel):
             for y_index, column in enumerate(numbers):     # numbers count down each line
                 x, y = left_width + gap + x_index * PILL_PITCH_X + 2, y_index * PILL_PITCH_Y + 4
                 is_target = (row, column) == (target_row, target_column)
-                colour = ACCENT if is_target else '#454E5C'
-                width = PILL_HEIGHT if is_target else PILL_HEIGHT - 4
-                item = canvas.create_line(x + PILL_HEIGHT / 2, y + PILL_HEIGHT / 2, x + PILL_WIDTH - PILL_HEIGHT / 2,
-                                          y + PILL_HEIGHT / 2, width=width, capstyle='round', fill=colour)
+                item = canvas.create_line(x + PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
+                                          x + PILL_WIDTH - PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
+                                          width=PILL_HEIGHT if is_target else PILL_HEIGHT - 4, capstyle='round',
+                                          fill=ACCENT if is_target else '#454E5C')
                 canvas.tag_bind(item, '<Button-1>', lambda event, row=row, column=column: self.pick(row, column))
 
     def pick(self, row: str, column: int):
@@ -154,12 +170,19 @@ class CalibrationWizard(tk.Toplevel):
         self.step_index += 1
         self.show_step_page()
 
+    def back(self):
+        if self.step_index == 0:
+            self.show_table_page()
+        else:
+            self.step_index -= 1
+            self.show_step_page()
+
     def show_done_page(self):
         self.clear()
-        self.text('Done.', pady=(0, 6))
+        self.text('Done', big=True, pady=(0, 6))
         if self.map.fit() is None:
-            self.text('Some steps were skipped. Press Calibrate again.', muted=True)
+            self.text('Some steps were skipped. Run Calibrate again.', muted=True)
         else:
             self.text('Click a cavity to go there.', muted=True)
-        ttk.Button(self.card, text='Close', style='Accent.TButton', command=self.destroy).pack(
-            side=tk.TOP, anchor='e')
+        self.footer([('Back', self.back, tk.LEFT)], 'Start', self.close,
+                    '  '.join('●' for _ in self.steps))

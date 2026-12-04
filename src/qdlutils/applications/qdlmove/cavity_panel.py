@@ -5,7 +5,7 @@ Click a cavity   : select it and move the micros (x, y) and the piezo z there.
                    If the position was never saved it is a guess (see cavity_map.py);
                    with nothing to guess from, it only selects.
 Save here        : remember where the stage is now as the selected cavity.
-Calibrate...     : a short guided tour that finds the few positions needed to guess all the others.
+Calibrate...     : the guided setup (also shown by itself the first time), inside this window.
 
 Saved positions are kept in cavities.yaml, in the folder you start the program from.
 """
@@ -32,7 +32,9 @@ class CavityView():
     '''
 
     def __init__(self, root_frame: tk.Frame):
+        self.root_frame = root_frame
         self.base_frame = make_card(root_frame, '')
+        self.outer = self.base_frame.master            # what is hidden while the setup is shown
 
         body = ttk.Frame(self.base_frame, style='Card.TFrame')
         body.pack(side=tk.TOP, anchor='w')
@@ -56,6 +58,12 @@ class CavityView():
         self.calibrate_button.pack(side=tk.LEFT, padx=8)
         self.status = ttk.Label(self.base_frame, text='', style='Status.TLabel', wraplength=300, justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
+
+    def hide(self):
+        self.outer.pack_forget()
+
+    def show(self):
+        self.outer.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 12])
 
     def draw_sets(self, set_names: list, on_click):
         """One button per set, placed like the table you ticked. Returns {set name: button}."""
@@ -106,6 +114,8 @@ class CavityControl():
         self.gui.save_button.config(command=self.save_here)
         self.gui.calibrate_button.config(command=self.calibrate)
         self.redraw(self.map.set_names()[0])
+        if not self.map.configured:
+            self.calibrate()              # first start: begin with the setup
 
     # ---------- what is shown ----------
     def redraw(self, set_name: str = None):
@@ -141,7 +151,13 @@ class CavityControl():
         logger.info(text)
 
     def calibrate(self):
-        CalibrationWizard(self.parent.root, self)
+        """The setup replaces the cavity panel inside this window; the stage controls stay."""
+        self.gui.hide()
+        self.wizard = CalibrationWizard(self.gui.root_frame, self, on_close=self.after_calibrate)
+
+    def after_calibrate(self):
+        self.gui.show()
+        self.redraw(self.set_name)
 
     # ---------- where the stage is now ----------
     def current_position(self):
