@@ -50,12 +50,39 @@ class PositionControllerApplicationView():
         # ===============================================================================
 
 
+class ReadoutLabel(ttk.Label):
+    '''Plain text that shows where an axis is now. It cannot be clicked or typed into.
+
+    It answers the same calls as a text box (insert, delete, get, config(state=...)), so the
+    controllers in main.py can fill it the way they always did.
+    '''
+
+    def __init__(self, parent: tk.Misc):
+        super().__init__(parent, style='Now.TLabel', anchor='e', width=10)
+
+    def delete(self, first, last=None):
+        super().configure(text='')
+
+    def insert(self, index, value):
+        super().configure(text=str(value))
+
+    def get(self):
+        return self.cget('text')
+
+    def configure(self, cnf=None, **kw):
+        kw.pop('state', None)                 # a label has no read-only / normal state
+        if cnf or kw:
+            return super().configure(cnf, **kw)
+
+    config = configure
+
+
 class AxisPanelView():
     '''
     One panel with a row per axis:   name | Now | Set to [Set] | Step
 
     For axis number n (1, 2, 3 ...) the widgets are called
-        axis_n_readout_entry : where the axis is now (read only)
+        axis_n_readout_entry : where the axis is now (plain text, not a box)
         axis_n_set_entry     : type a position here ...
         axis_n_set_button    : ... and press this (or Enter) to move there
         axis_n_step_entry    : how far one arrow-key press moves
@@ -74,9 +101,8 @@ class AxisPanelView():
             ttk.Label(self.base_frame, text=label, style='Axis.TLabel', width=3).grid(
                 row=row, column=0, sticky='w', padx=4, pady=3)
 
-            readout = ttk.Entry(self.base_frame, width=10, style='Now.TEntry', justify='right')
+            readout = ReadoutLabel(self.base_frame)
             readout.insert(0, 0)
-            readout.config(state='readonly', takefocus=False)
             readout.grid(row=row, column=1, padx=4, pady=3)
 
             set_entry = ttk.Entry(self.base_frame, width=10, justify='right')

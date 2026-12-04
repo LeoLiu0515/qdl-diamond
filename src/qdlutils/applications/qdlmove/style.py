@@ -69,7 +69,7 @@ def apply_style(root: tk.Misc) -> None:
                 bordercolor=LINE, padding=3)
     s.map('TEntry', fieldbackground=[('readonly', '#1A1F25')], foreground=[('readonly', TEXT)],
           bordercolor=[('focus', ACCENT)])
-    s.configure('Now.TEntry', font=FONTS['big'])
+    s.configure('Now.TLabel', background=CARD, foreground=TEXT, font=FONTS['big'])
     s.configure('TCombobox', fieldbackground=FIELD, foreground=TEXT, background='#343B46',
                 arrowcolor=TEXT, bordercolor=LINE, padding=3)
     s.map('TCombobox', bordercolor=[('focus', ACCENT)], fieldbackground=[('readonly', FIELD)])
