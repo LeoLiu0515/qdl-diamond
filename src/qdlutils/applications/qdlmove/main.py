@@ -27,14 +27,6 @@ CONFIG_PATH = 'qdlutils.applications.qdlmove.config_files'
 DEFAULT_CONFIG_FILE = 'qdlmove_base.yaml'
 
 
-class PadKey():
-    '''Stands in for a key press when an arrow-pad button is clicked: the step methods
-    look at .keysym (and .char) to know which way to go.'''
-    def __init__(self, keysym: str, char: str = ''):
-        self.keysym = keysym
-        self.char = char
-
-
 class PositionControllerApplication():
     '''
     The main position controller application logic which coordinates the GUI inputs with
@@ -224,11 +216,6 @@ class TwoAxisApplicationControl():
         # Pressing Enter in a "Set value" box does the same as clicking its button
         self.gui.axis_1_set_entry.bind("<Return>", self.set_axis_1)
         self.gui.axis_2_set_entry.bind("<Return>", self.set_axis_2)
-        # The arrow pad: a click is the same as pressing the key
-        self.gui.pad['left'].config(command=lambda: self.step_axis_1(PadKey('Left')))
-        self.gui.pad['right'].config(command=lambda: self.step_axis_1(PadKey('Right')))
-        self.gui.pad['up'].config(command=lambda: self.step_axis_2(PadKey('Up')))
-        self.gui.pad['down'].config(command=lambda: self.step_axis_2(PadKey('Down')))
 
         # On startup the last write value of the positioners cannot generally be obtained
         # Unfortunately NIDAQ does not enable to to know the current set voltage of an AO
@@ -410,13 +397,6 @@ class ThreeAxisApplicationControl():
         self.gui.axis_1_set_entry.bind("<Return>", self.set_axis_1)
         self.gui.axis_2_set_entry.bind("<Return>", self.set_axis_2)
         self.gui.axis_3_set_entry.bind("<Return>", self.set_axis_3)
-        # The arrow pad: a click is the same as pressing the key
-        self.gui.pad['left'].config(command=lambda: self.step_axis_1(PadKey('Left')))
-        self.gui.pad['right'].config(command=lambda: self.step_axis_1(PadKey('Right')))
-        self.gui.pad['up'].config(command=lambda: self.step_axis_2(PadKey('Up')))
-        self.gui.pad['down'].config(command=lambda: self.step_axis_2(PadKey('Down')))
-        self.gui.pad['z_up'].config(command=lambda: self.step_axis_3(PadKey('plus', '+')))
-        self.gui.pad['z_down'].config(command=lambda: self.step_axis_3(PadKey('minus', '-')))
 
         # Initialize the GUI entries depending on the type of controller
         # See the TwoAxisApplicationController code for comments.
