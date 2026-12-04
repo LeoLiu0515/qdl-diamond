@@ -17,16 +17,17 @@ def make_steps(cavity_map):
     """The list of (set, row, column, what-it-is) to visit."""
     s = cavity_map.sample
     first = '11'
+    first_row, first_column = cavity_map.first_cavity()
     corners = [first, f"{s['set_rows']}1", f"{s['set_rows']}{s['set_columns']}"]
-    steps = [(name, 'A', 1, 'set') for i, name in enumerate(corners) if name not in corners[:i]]
-    # Two more cavities inside the first set: as far along row A as possible,
+    steps = [(name, first_row, first_column, 'set') for i, name in enumerate(corners) if name not in corners[:i]]
+    # Two more cavities inside the first set: as far along the first row as possible,
     # and as far down as possible (the left-most cavity of the last row).
     cavities = s['cavities']
-    far_right = max(cavities['A'])
-    if far_right > 1:
-        steps.append((first, 'A', far_right, 'inside'))
+    far_right = max(cavities[first_row])
+    if far_right > first_column:
+        steps.append((first, first_row, far_right, 'inside'))
     last_row = max(cavities, key=row_number)
-    if last_row != 'A':
+    if last_row != first_row:
         steps.append((first, last_row, min(cavities[last_row]), 'inside'))
     return steps
 
@@ -69,8 +70,7 @@ class CalibrationWizard(tk.Toplevel):
             box.grid(row=r, column=1, padx=10, pady=2)
             self.set_boxes[key] = box
 
-        self.text('Tick the cavities one set has. The first one (A1) is the top-left and always exists.',
-                  pady=(6, 4))
+        self.text('Tick the cavities that one set has (the same for every set).', pady=(6, 4))
         table = ttk.Frame(self.card, style='Card.TFrame')
         table.pack(side=tk.TOP, anchor='w', pady=[0, 12])
         self.ticks = {}
@@ -80,15 +80,14 @@ class CalibrationWizard(tk.Toplevel):
             row = chr(ord('A') + r)
             ttk.Label(table, text=row, style='Axis.TLabel').grid(row=r + 1, column=0, padx=[0, 6])
             for column in range(1, MAX_COLUMNS + 1):
-                # Start from what was saved before; on a fresh sample only A1 is ticked.
-                ticked = (row == 'A' and column == 1) or (self.map.configured and self.map.exists(row, column))
-                var = tk.IntVar(value=int(ticked))
+                # An empty table the first time; later it shows what you ticked before.
+                var = tk.IntVar(value=int(self.map.configured and self.map.exists(row, column)))
                 box = ttk.Checkbutton(table, variable=var)
-                if row == 'A' and column == 1:
-                    box.state(['disabled'])
                 box.grid(row=r + 1, column=column)
                 self.ticks[(row, column)] = var
 
+        self.sample_message = ttk.Label(self.card, text='', style='Status.TLabel')
+        self.sample_message.pack(side=tk.TOP, anchor='w', pady=[0, 6])
         ttk.Button(self.card, text='Next', style='Accent.TButton', command=self.after_sample_page).pack(
             side=tk.TOP, anchor='e')
 
@@ -101,8 +100,11 @@ class CalibrationWizard(tk.Toplevel):
                 sets[key] = self.map.sample[key]
         cavities = {}
         for (row, column), var in self.ticks.items():
-            if var.get() or (row, column) == ('A', 1):
+            if var.get():
                 cavities.setdefault(row, []).append(column)
+        if not cavities:
+            self.sample_message.config(text='Tick at least one cavity.')
+            return
         self.map.set_sample(sets['set_rows'], sets['set_columns'], cavities)
         self.control.redraw()
         self.steps = make_steps(self.map)
@@ -118,7 +120,7 @@ class CalibrationWizard(tk.Toplevel):
         set_name, row, column, kind = self.steps[self.step_index]
         self.text(f'Step {self.step_index + 1} of {len(self.steps)}')
         if kind == 'set':
-            self.text(f'Go to the top-left cavity (A01) of set {set_name}.')
+            self.text(f'Go to the first (top-left) cavity of set {set_name}: {row}{column:02d}.')
         else:
             self.text(f'Now stay inside set {set_name} and go to cavity {row}{column:02d}.')
         self.text('Move the stage there with the Micros / Piezos boxes in the main window, centre on the '

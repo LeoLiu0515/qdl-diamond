@@ -112,6 +112,15 @@ def test_ticked_shape_like_the_lab_sample():
     assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
 
 
+def test_first_cavity_need_not_be_a1():
+    m = new_map()
+    m.set_sample(5, 2, {'A': [3, 4], 'B': [2, 3, 4]})        # first cavity is A3
+    assert m.first_cavity() == ('A', 3)
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    steps = make_steps(m)
+    assert steps[0] == ('11', 'A', 3, 'set') and ('11', 'A', 4, 'inside') in steps and ('11', 'B', 2, 'inside') in steps
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

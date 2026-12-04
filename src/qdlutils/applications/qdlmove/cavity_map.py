@@ -27,9 +27,9 @@ import yaml
 
 # Before you set anything up: 5 x 2 sets, and every cell of a 4 x 12 set has a cavity.
 # 'cavities' lists, for each row letter, the column numbers where a cavity really exists.
-MAX_ROWS, MAX_COLUMNS = 4, 12
+MAX_ROWS, MAX_COLUMNS = 8, 12          # size of the table you tick in the Calibrate window
 DEFAULT_SAMPLE = {'set_rows': 5, 'set_columns': 2,
-                  'cavities': {chr(ord('A') + r): list(range(1, MAX_COLUMNS + 1)) for r in range(MAX_ROWS)}}
+                  'cavities': {chr(ord('A') + r): list(range(1, MAX_COLUMNS + 1)) for r in range(4)}}
 
 
 def display_name(set_name: str, row: str, column: int) -> str:
@@ -100,6 +100,11 @@ class CavityMap:
 
     def exists(self, row: str, column: int) -> bool:
         return column in self.sample['cavities'].get(row, [])
+
+    def first_cavity(self):
+        """The top-left cavity of a set: first row that has one, and its smallest column. e.g. ('A', 1)"""
+        row = min(self.sample['cavities'], key=row_number)
+        return row, min(self.sample['cavities'][row])
 
     # ---------- saving a position ----------
     def is_saved(self, set_name: str, row: str, column: int) -> bool:
