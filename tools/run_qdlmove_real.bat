@@ -1,8 +1,9 @@
 @echo off
-rem Opens qdlmove with the REAL stages, using the code in this folder.
-rem It does not change anything installed. Close any other qdlmove first
-rem (two programs cannot use the same serial port).
+rem Opens qdlmove with the REAL stages. Close any other qdlmove first (one serial port, one program).
+rem It uses the code in this folder only; it does not change anything installed.
+rem If it says "python.exe not found", change the environment name on the next line.
+set PYEXE=%USERPROFILE%\anaconda3\envs\qdldiamond\python.exe
 cd /d "%~dp0.."
 set PYTHONPATH=%CD%\src
-python -m qdlutils.applications.qdlmove.main
+"%PYEXE%" -m qdlutils.applications.qdlmove.main
 pause
