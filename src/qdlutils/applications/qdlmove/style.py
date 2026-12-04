@@ -54,6 +54,15 @@ def apply_style(root: tk.Misc) -> None:
 
     s.configure('TButton', background='#343B46', foreground=TEXT, bordercolor=LINE, padding=(10, 4), focuscolor=CARD)
     s.map('TButton', background=[('active', '#414A58'), ('pressed', '#2E343D')])
+    # Arrow pad, step choices (segmented control) and the small "Coordinates" link
+    s.configure('Pad.TButton', padding=(0, 6), anchor='center', font=FONTS['big'])
+    s.configure('Seg.TButton', padding=(8, 4), anchor='center')
+    s.configure('SegOn.TButton', padding=(8, 4), anchor='center', background=ACCENT, foreground=BG,
+                font=FONTS['bold'])
+    s.map('SegOn.TButton', background=[('active', '#7AB6FF')])
+    s.configure('Link.TButton', background=CARD, foreground=MUTED, borderwidth=0, padding=(0, 2), anchor='w')
+    s.map('Link.TButton', foreground=[('active', TEXT)], background=[('active', CARD)])
+    s.configure('Here.TLabel', background=CARD, foreground=TEXT, font=FONTS['title'])
     s.configure('Accent.TButton', background=ACCENT, foreground=BG, font=FONTS['bold'], focuscolor=ACCENT)
     s.map('Accent.TButton', background=[('active', '#7AB6FF'), ('pressed', '#3C86E6')])
 

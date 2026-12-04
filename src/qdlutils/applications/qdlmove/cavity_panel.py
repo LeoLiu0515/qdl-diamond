@@ -36,6 +36,12 @@ class CavityView():
         self.base_frame = make_card(root_frame, '')
         self.outer = self.base_frame.master            # what is hidden while the setup is shown
 
+        # Where you are now: the cavity you picked, and the stage position
+        self.here_title = ttk.Label(self.base_frame, text='', style='Here.TLabel')
+        self.here_title.pack(side=tk.TOP, anchor='w')
+        self.here_position = ttk.Label(self.base_frame, text='', style='Muted.TLabel')
+        self.here_position.pack(side=tk.TOP, anchor='w', pady=[0, 10])
+
         body = ttk.Frame(self.base_frame, style='Card.TFrame')
         body.pack(side=tk.TOP, anchor='w')
         sets_part = ttk.Frame(body, style='Card.TFrame')
@@ -52,10 +58,10 @@ class CavityView():
 
         bottom = ttk.Frame(self.base_frame, style='Card.TFrame')
         bottom.pack(side=tk.TOP, fill=tk.X, pady=[12, 0])
-        self.save_button = ttk.Button(bottom, text='Save here')
+        self.save_button = ttk.Button(bottom, text='Save', style='Accent.TButton')
         self.save_button.pack(side=tk.LEFT)
-        self.calibrate_button = ttk.Button(bottom, text='Calibrate...', style='Accent.TButton')
-        self.calibrate_button.pack(side=tk.LEFT, padx=8)
+        self.calibrate_button = ttk.Button(bottom, text='Calibrate')
+        self.calibrate_button.pack(side=tk.RIGHT)
         self.status = ttk.Label(self.base_frame, text='', style='Status.TLabel', wraplength=300, justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
 
@@ -114,6 +120,7 @@ class CavityControl():
         self.gui.save_button.config(command=self.save_here)
         self.gui.calibrate_button.config(command=self.calibrate)
         self.redraw(self.map.set_names()[0])
+        self.refresh_here()
         if not self.map.configured:
             self.calibrate()              # first start: begin with the setup
 
@@ -130,6 +137,7 @@ class CavityControl():
         self.colour_buttons()
 
     def colour_buttons(self):
+        self.update_here()
         for name, button in self.set_buttons.items():
             if name == self.set_name:
                 button.config(style='CellSelected.TButton')
@@ -144,6 +152,25 @@ class CavityControl():
                 button.set_state('saved')
             else:
                 button.set_state('normal')
+
+    def refresh_here(self):
+        """Keep the "you are here" lines up to date (also when you move with the pad or the keys)."""
+        self.update_here()
+        self.gui.base_frame.after(250, self.refresh_here)
+
+    def update_here(self):
+        if self.selected is None:
+            self.gui.here_title.config(text=f'Set {self.set_name}')
+            self.gui.save_button.config(text='Save', state='disabled')
+        else:
+            name = display_name(self.set_name, *self.selected)
+            self.gui.here_title.config(text=name)
+            self.gui.save_button.config(text=f'Save as {name}', state='normal')
+        try:
+            x, y, z = self.current_position()
+            self.gui.here_position.config(text=f'x {x:.1f}    y {y:.1f}    z {z:.2f}')
+        except (AttributeError, TypeError):
+            pass                                  # the axes have not been set yet
 
     def say(self, text: str, color: str = None):
         """Show a message. Color: OK (green), WARN (amber), ERROR (red)."""
@@ -179,7 +206,7 @@ class CavityControl():
 
     def save_here(self):
         if self.selected is None:
-            self.say('Click a cavity first.', ERROR)
+            self.say('Pick a cavity first.', ERROR)
             return
         self.save_cavity(self.set_name, *self.selected)
 
