@@ -12,32 +12,32 @@ APP_TITLE = 'QDL Cavity Navigator'
 
 # Calm neutral greys and ONE soft blue. State is shown by brightness and that one blue, not by a
 # rainbow: saved = blue tint, selected = solid blue, guessed = plain text. Only errors get a warm colour.
-BG = '#1F1F1F'         # the window (and, on purpose, every panel: there are no cards)
+BG = '#141414'         # the window (and, on purpose, every panel: there are no cards)
 CARD = BG
-RAISED = '#2B2B2B'     # buttons and boxes you can use
-HOVER = '#363636'
-LINE = '#303030'       # the rare hairline
+RAISED = '#333333'     # buttons and boxes you can use
+HOVER = '#424242'
+LINE = '#4A4A4A'       # the outline of the boxes you type in
 FIELD = RAISED
-EDGE = '#9A9A9A'
-TEXT = '#EDEDED'       # 14.1:1 on the window
-MUTED = '#9A9A9A'      # 5.9:1 on the window
-ACCENT = '#7FA6D9'     # the one colour: the main button, what is selected, you are here
-ACCENT_HOVER = '#97B8E2'
-ACCENT_PRESSED = '#6A92C6'
-ACCENT_TEXT = '#7FA6D9'   # the accent as text on the window (6.6:1)
-ON_ACCENT = '#101A28'     # text on the accent colour (7.0:1)
-OK = '#7FA6D9'         # saved: the same blue, as text
-SAVED_FILL = '#2A3646'    # a saved cavity or set: a blue tint of the grey
-SAVED_HOVER = '#344359'
-OFF_PILL = '#3B3B3B'      # a cavity that is not the target, in the setup pictures
+EDGE = '#B4B4B4'
+TEXT = '#F7F7F7'       # 17.2:1 on the window
+MUTED = '#B4B4B4'      # 8.9:1 on the window
+ACCENT = '#8FBAF2'     # the one colour: the main button, what is selected, you are here
+ACCENT_HOVER = '#A9CCF8'
+ACCENT_PRESSED = '#74A3E0'
+ACCENT_TEXT = '#8FBAF2'   # the accent as text on the window (9.2:1)
+ON_ACCENT = '#08101C'     # text on the accent colour (9.5:1)
+OK = '#C4DBFA'         # saved: a light blue, as text (7.3:1 on its fill)
+SAVED_FILL = '#2B4163'    # a saved cavity or set: a blue tint of the grey
+SAVED_HOVER = '#365280'
+OFF_PILL = '#4A4A4A'      # a cavity that is not the target, in the setup pictures
 WARN = TEXT            # guessed: plain text (the word "guess" says it)
-ERROR = '#E5877F'      # could not do it (the only warm colour)
+ERROR = '#FF9A92'      # could not do it (the only warm colour)
 # the map of the sample
-MAP_SET_FILL = '#242424'
-MAP_SET_LINE = '#383838'
-MAP_DOT = '#6E6E6E'
-MAP_DOT_ROUGH = '#454545'
-MAP_SAVED = '#D4D4D4'     # saved cavities are the brightest dots
+MAP_SET_FILL = '#1C1C1C'
+MAP_SET_LINE = '#505050'
+MAP_DOT = '#9A9A9A'
+MAP_DOT_ROUGH = '#5E5E5E'
+MAP_SAVED = '#FFFFFF'     # saved cavities are the brightest dots
 
 FONTS = {}             # kept here so Tk does not throw the fonts away
 
@@ -94,7 +94,7 @@ def apply_style(root: tk.Misc) -> None:
 
     # Boxes you type in: filled, no outline; a thin accent outline only while typing
     s.configure('TEntry', fieldbackground=RAISED, foreground=TEXT, insertcolor=TEXT, padding=(8, 6),
-                bordercolor=RAISED, lightcolor=RAISED, darkcolor=RAISED)
+                bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
     s.map('TEntry', bordercolor=[('focus', ACCENT)], lightcolor=[('focus', ACCENT)],
           darkcolor=[('focus', ACCENT)], fieldbackground=[('readonly', RAISED)])
     s.configure('TSpinbox', fieldbackground=RAISED, foreground=TEXT, arrowcolor=TEXT, background=RAISED,
