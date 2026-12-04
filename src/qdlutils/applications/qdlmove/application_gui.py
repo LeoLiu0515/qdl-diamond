@@ -34,16 +34,16 @@ class PositionControllerApplicationView():
         # in order for the GUI to work properly.
         self.cavity_view = CavityView(root_frame=left)
         self.micros_view = TwoAxisApplicationView(root_frame=right,
-                                                  title='Micros (um)',
+                                                  title='Micros',
                                                   axis_1_label='X',
                                                   axis_2_label='Y',
-                                                  key_hint='Arrow keys: left/right = X, up/down = Y')
+                                                  key_hint='Keys   ← → ↑ ↓')
         self.piezos_view = ThreeAxisApplicationView(root_frame=right,
-                                                    title='Piezos (um)',
+                                                    title='Piezos',
                                                     axis_1_label='X',
                                                     axis_2_label='Y',
                                                     axis_3_label='Z',
-                                                    key_hint='Arrow keys: left/right = X, up/down = Y,  + / - = Z')
+                                                    key_hint='Keys   ← → ↑ ↓  + −')
 
         # ===============================================================================
         # No edits below here!
@@ -65,7 +65,7 @@ class AxisPanelView():
         self.base_frame = make_card(root_frame, title)
 
         # Column titles
-        for column, text in enumerate(['', 'Now', 'Set to', '', 'Step']):
+        for column, text in enumerate(['', 'Now', 'Go to', '', 'Step']):
             ttk.Label(self.base_frame, text=text, style='Muted.TLabel').grid(
                 row=0, column=column, sticky='w', padx=4)
 
@@ -100,10 +100,8 @@ class AxisPanelView():
         last_row = len(axis_labels) + 1
         self.stepping_active = tk.IntVar()
         self.stepping_laser_toggle = ttk.Checkbutton(self.base_frame, variable=self.stepping_active,
-                                                     text='Enable stepping with keys')
-        self.stepping_laser_toggle.grid(row=last_row, column=0, columnspan=3, sticky='w', padx=4, pady=[8, 0])
-        ttk.Label(self.base_frame, text=key_hint, style='Muted.TLabel').grid(
-            row=last_row + 1, column=0, columnspan=5, sticky='w', padx=4)
+                                                     text=key_hint or 'Keys')
+        self.stepping_laser_toggle.grid(row=last_row, column=0, columnspan=5, sticky='w', padx=4, pady=[8, 0])
 
 
 class TwoAxisApplicationView(AxisPanelView):

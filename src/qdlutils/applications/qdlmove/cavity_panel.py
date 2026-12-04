@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.calibration_wizard import CalibrationWizard
+from qdlutils.applications.qdlmove.capsule_button import CapsuleButton
 from qdlutils.applications.qdlmove.cavity_map import CavityMap, display_name, table_position
 from qdlutils.applications.qdlmove.style import TEXT, OK, WARN, ERROR, make_card
 
@@ -31,13 +32,12 @@ class CavityView():
     '''
 
     def __init__(self, root_frame: tk.Frame):
-        self.base_frame = make_card(root_frame, 'Cavities')
+        self.base_frame = make_card(root_frame, '')
 
         body = ttk.Frame(self.base_frame, style='Card.TFrame')
         body.pack(side=tk.TOP, anchor='w')
         sets_part = ttk.Frame(body, style='Card.TFrame')
         sets_part.pack(side=tk.LEFT, anchor='n', padx=[0, 24])
-        ttk.Label(sets_part, text='Sets', style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 4])
         self.set_frame = ttk.Frame(sets_part, style='Card.TFrame')
         self.set_frame.pack(side=tk.TOP, anchor='w')
 
@@ -54,8 +54,7 @@ class CavityView():
         self.save_button.pack(side=tk.LEFT)
         self.calibrate_button = ttk.Button(bottom, text='Calibrate...', style='Accent.TButton')
         self.calibrate_button.pack(side=tk.LEFT, padx=8)
-        self.status = ttk.Label(self.base_frame, text='Click a cavity to go there.', style='Status.TLabel',
-                                wraplength=330, justify='left')
+        self.status = ttk.Label(self.base_frame, text='', style='Status.TLabel', wraplength=300, justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
 
     def draw_sets(self, set_names: list, on_click):
@@ -78,17 +77,15 @@ class CavityView():
         for widget in self.grid_frame.winfo_children():
             widget.destroy()
         buttons = {}
-        for x, letter in enumerate(rows, start=1):
+        for x, letter in enumerate(rows):
             ttk.Label(self.grid_frame, text=letter, style='Axis.TLabel', anchor='center').grid(row=0, column=x)
         for y, number in enumerate(columns, start=1):
-            ttk.Label(self.grid_frame, text=str(number), style='Muted.TLabel', width=3, anchor='e').grid(
-                row=y, column=0, padx=[0, 6])
-            for x, letter in enumerate(rows, start=1):
+            for x, letter in enumerate(rows):
                 if not exists(letter, number):
                     continue                      # no cavity here: leave the cell empty
-                button = ttk.Button(self.grid_frame, text=f'{letter}{number}', style='Cell.TButton', width=4,
-                                    command=lambda letter=letter, number=number: on_click(letter, number))
-                button.grid(row=y, column=x, padx=1, pady=1)
+                button = CapsuleButton(self.grid_frame, str(number),
+                                       command=lambda letter=letter, number=number: on_click(letter, number))
+                button.grid(row=y, column=x, padx=2, pady=1)
                 buttons[(letter, number)] = button
         return buttons
 
@@ -118,7 +115,7 @@ class CavityControl():
             self.set_name = self.map.set_names()[0]
         self.selected = None
         self.set_buttons = self.gui.draw_sets(self.map.set_names(), self.click_set)
-        self.gui.set_label.config(text=f'Cavities of set {self.set_name}')
+        self.gui.set_label.config(text=f'Set {self.set_name}')
         self.cavity_buttons = self.gui.draw_cavities(self.map.row_letters(), self.map.columns(), self.map.exists, self.click)
         self.colour_buttons()
 
@@ -132,11 +129,11 @@ class CavityControl():
                 button.config(style='Cell.TButton')
         for (row, column), button in self.cavity_buttons.items():
             if (row, column) == self.selected:
-                button.config(style='CellSelected.TButton')
+                button.set_state('selected')
             elif self.map.is_saved(self.set_name, row, column):
-                button.config(style='CellSaved.TButton')
+                button.set_state('saved')
             else:
-                button.config(style='Cell.TButton')
+                button.set_state('normal')
 
     def say(self, text: str, color: str = None):
         """Show a message. Color: OK (green), WARN (amber), ERROR (red)."""
@@ -160,19 +157,19 @@ class CavityControl():
         x, y, z = self.current_position()
         self.map.save_point(set_name, row, column, x, y, z)
         self.colour_buttons()
-        message = f'Saved {display_name(set_name, row, column)}: x={x:.1f}, y={y:.1f}, z={z:.2f}'
+        message = f'{display_name(set_name, row, column)} saved'
         self.say(message, OK)
         return message
 
     def save_here(self):
         if self.selected is None:
-            self.say('Click the cavity you are at first, then press Save here.', ERROR)
+            self.say('Click a cavity first.', ERROR)
             return
         self.save_cavity(self.set_name, *self.selected)
 
     def click_set(self, set_name: str):
         self.redraw(set_name)
-        self.say(f'Showing set {set_name}.')
+        self.say('')
 
     def click(self, row: str, column: int):
         self.selected = (row, column)
@@ -192,7 +189,7 @@ class CavityControl():
             if jump <= MAX_Z_JUMP_UM:
                 self.set_entry_and_move(self.parent.piezos_application, 3, z)
             else:
-                z_note = f' z NOT moved (would jump {jump:.1f} um, limit {MAX_Z_JUMP_UM:.0f}).'
+                z_note = f'  (z not moved: {jump:.0f} um)'
         self.say(message + z_note, OK if kind == 'saved' and not z_note else WARN)
         self.parent.root.focus_set()
 

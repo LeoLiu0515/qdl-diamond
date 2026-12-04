@@ -84,7 +84,8 @@ def make_card(parent: tk.Misc, title: str) -> ttk.Frame:
     """A titled panel. Returns the inner frame; put your widgets in it."""
     outer = ttk.Frame(parent, style='Window.TFrame')
     outer.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 12])
-    ttk.Label(outer, text=title, style='Section.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 4])
+    if title:
+        ttk.Label(outer, text=title, style='Section.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 4])
     card = ttk.Frame(outer, style='Card.TFrame', padding=14)
     card.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
     return card

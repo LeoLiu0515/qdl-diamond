@@ -12,7 +12,9 @@ from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, dis
                                                       set_name_at, table_position)
 from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, LINE, MUTED, OK, make_card
 
-CELL = 22          # size of one square in the pictures (pixels)
+CELL = 22          # size of one set square in the pictures (pixels)
+PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
+PILL_PITCH_X, PILL_PITCH_Y = 36, 15         # distance between neighbouring cavities
 
 
 def make_steps(cavity_map):
@@ -57,8 +59,7 @@ class CalibrationWizard(tk.Toplevel):
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):
         self.clear()
-        self.text('Tick the sets your sample has, like a map.')
-        self.text('The top-left one is already ticked.', muted=True)
+        self.text('Tick your sets.')
         table = ttk.Frame(self.card, style='Card.TFrame')
         table.pack(side=tk.TOP, anchor='w', pady=[0, 12])
         existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
@@ -98,12 +99,9 @@ class CalibrationWizard(tk.Toplevel):
         self.canvas.pack(side=tk.TOP, anchor='w', pady=[0, 6])
         self.draw_picture()
 
-        self.text('Not able to find the blue cavity? Click another circle in the picture and use that one.',
-                  muted=True, pady=(0, 6))
-        for number, line in enumerate(['Move the stage to the blue cavity (Micros / Piezos in the main window).',
-                                       'Centre on the signal.',
-                                       'Press Save position.'], start=1):
-            self.text(f'{number}.  {line}', pady=(0, 2))
+        for number, line in enumerate(['Move to the blue cavity.', 'Centre on the signal.', 'Save.'], start=1):
+            self.text(f'{number}   {line}', pady=(0, 2))
+        self.text("Can't find it? Click another one.", muted=True, pady=(6, 0))
 
         buttons = ttk.Frame(self.card, style='Card.TFrame')
         buttons.pack(side=tk.TOP, fill=tk.X, pady=[12, 0])
@@ -114,8 +112,7 @@ class CalibrationWizard(tk.Toplevel):
     def draw_picture(self):
         """Left: the sets, shaped like the table you ticked. Right: the cavities of a set. Target = blue."""
         target_set, target_row, target_column = self.target
-        self.heading.config(text=f'Step {self.step_index + 1} of {len(self.steps)}:  '
-                                 f'{display_name(*self.target)}')
+        self.heading.config(text=f'{self.step_index + 1} / {len(self.steps)}     {display_name(*self.target)}')
         canvas = self.canvas
         canvas.delete('all')
         positions = {name: table_position(name) for name in self.map.set_names()}
@@ -123,8 +120,8 @@ class CalibrationWizard(tk.Toplevel):
         n_set_columns = max(c for _, c in positions.values()) + 1
         letters, numbers = self.map.row_letters(), self.map.columns()
         left_width, gap = n_set_columns * CELL + 2, 40
-        canvas.config(width=left_width + gap + len(letters) * CELL + 2,
-                      height=max(n_set_rows, len(numbers)) * CELL + 4)
+        canvas.config(width=left_width + gap + len(letters) * PILL_PITCH_X + 2,
+                      height=max(n_set_rows * CELL, len(numbers) * PILL_PITCH_Y) + 8)
 
         for name, (r, c) in positions.items():
             x, y = c * CELL + 2, r * CELL + 2
@@ -137,11 +134,12 @@ class CalibrationWizard(tk.Toplevel):
         canvas.create_text(left_width + gap / 2, 14, text='>', fill=MUTED, font=('TkDefaultFont', 16))
         for x_index, row in enumerate(letters):            # letters = vertical lines, left to right
             for y_index, column in enumerate(numbers):     # numbers count down each line
-                x, y = left_width + gap + x_index * CELL + 2, y_index * CELL + 2
-                if (row, column) == (target_row, target_column):
-                    item = canvas.create_oval(x, y, x + CELL - 5, y + CELL - 5, fill=ACCENT, outline=ACCENT)
-                else:
-                    item = canvas.create_oval(x + 3, y + 3, x + CELL - 8, y + CELL - 8, outline=MUTED)
+                x, y = left_width + gap + x_index * PILL_PITCH_X + 2, y_index * PILL_PITCH_Y + 4
+                is_target = (row, column) == (target_row, target_column)
+                colour = ACCENT if is_target else '#454E5C'
+                width = PILL_HEIGHT if is_target else PILL_HEIGHT - 4
+                item = canvas.create_line(x + PILL_HEIGHT / 2, y + PILL_HEIGHT / 2, x + PILL_WIDTH - PILL_HEIGHT / 2,
+                                          y + PILL_HEIGHT / 2, width=width, capstyle='round', fill=colour)
                 canvas.tag_bind(item, '<Button-1>', lambda event, row=row, column=column: self.pick(row, column))
 
     def pick(self, row: str, column: int):
@@ -160,10 +158,8 @@ class CalibrationWizard(tk.Toplevel):
         self.clear()
         self.text('Done.', pady=(0, 6))
         if self.map.fit() is None:
-            self.text('Some positions were skipped, so the program cannot guess yet. '
-                      'Press Calibrate again to do them.', muted=True)
+            self.text('Some steps were skipped. Press Calibrate again.', muted=True)
         else:
-            self.text('Click any cavity in the main window to go there. '
-                      'The guess can be a few um off: fine tune, then press Save here.', muted=True)
+            self.text('Click a cavity to go there.', muted=True)
         ttk.Button(self.card, text='Close', style='Accent.TButton', command=self.destroy).pack(
             side=tk.TOP, anchor='e')

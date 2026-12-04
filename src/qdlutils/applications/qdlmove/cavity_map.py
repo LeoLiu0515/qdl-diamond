@@ -194,13 +194,11 @@ class CavityMap:
 
         if key in self.points:
             p = self.points[key]
-            return p['x'], p['y'], p['z'], 'saved', f'{name}: saved position'
+            return p['x'], p['y'], p['z'], 'saved', f'{name} saved'
 
         coef = self.fit()
         if coef is None:
-            return None, None, None, None, (
-                f'{name}: no position yet. Move there by hand and press Save here, '
-                'or use Calibrate to let the program work out the rest.')
+            return None, None, None, None, f'{name}: not saved. Move there, then Save here.'
 
         x, y = self._model(coef, key)
         # Correct by how far off the formula was at the nearest saved cavity (same set first)
@@ -213,6 +211,4 @@ class CavityMap:
         dx, dy = np.array([self.points[nearest]['x'], self.points[nearest]['y']]) - self._model(coef, nearest)
         x, y = x + dx, y + dy
         z = self.guess_z(x, y)
-        return x, y, z, 'guessed', (
-            f'{name}: GUESSED (from {len(self.points)} saved cavities, nearest {display_name(*nearest)}). '
-            'Fine tune, then press Save here.')
+        return x, y, z, 'guessed', f'{name}: guess. Fine tune, then Save here.'
