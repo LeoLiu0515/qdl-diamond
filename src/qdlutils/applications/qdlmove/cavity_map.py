@@ -33,6 +33,13 @@ DEFAULT_SAMPLE = {'sets': ['11', '21', '31', '41', '51', '22', '32', '42', '52']
                   'cavity_rows': 4, 'cavity_columns': 12}
 
 
+# A rough layout, only used to DRAW the sample on the map before the setup has found the real
+# positions. In um on the stage. The two set steps come from the 11/24 notes (sets lie about 400 um
+# apart down and 409 um across, a little rotated). The steps inside a set are a guess.
+ROUGH_STEPS = {'set_down': (15.0, -400.0), 'set_across': (409.0, 19.0),
+               'number': (1.3, -30.0), 'letter': (89.9, 3.8)}
+
+
 def display_name(set_name: str, row: str, column: int) -> str:
     return f'{set_name}{row}{column:02d}'          # e.g. 11A02
 
@@ -185,6 +192,19 @@ class CavityMap:
         z = np.array([p['z'] for p in with_z])
         (z0, a, b), *_ = np.linalg.lstsq(A, z, rcond=None)
         return z0 + a * x + b * y
+
+    # ---------- a rough position, to draw the map before the setup is done ----------
+    def rough_position(self, key, anchor_key, anchor_xy):
+        """Where `key` would be if the sample looked like ROUGH_STEPS and `anchor_key` is at `anchor_xy`."""
+        (i, j), (i0, j0) = set_indices(key[0]), set_indices(anchor_key[0])
+        d = {'down': i - i0, 'across': j - j0, 'number': key[2] - anchor_key[2],
+             'letter': row_number(key[1]) - row_number(anchor_key[1])}
+        r = ROUGH_STEPS
+        x = anchor_xy[0] + d['down'] * r['set_down'][0] + d['across'] * r['set_across'][0] \
+            + d['number'] * r['number'][0] + d['letter'] * r['letter'][0]
+        y = anchor_xy[1] + d['down'] * r['set_down'][1] + d['across'] * r['set_across'][1] \
+            + d['number'] * r['number'][1] + d['letter'] * r['letter'][1]
+        return x, y
 
     # ---------- the main question: where is this cavity? ----------
     def lookup(self, set_name: str, row: str, column: int):

@@ -4,8 +4,8 @@ It draws every set (an outline) and every cavity (a dot) where the stage would h
 see it, and a blue marker for where the stage is right now. Move the stage, and the marker moves.
 Green dots are cavities whose position you saved; grey dots are worked out by the program.
 
-The map appears once the setup has given the program enough positions. Up on the map is up in
-the stage coordinates (y gets bigger upwards), the same way the sets are numbered on the sample.
+Before the setup is done the map shows a rough picture of the sample; it becomes exact as you save
+positions. Up on the map is up in the stage coordinates (y gets bigger upwards), the same way the sets are numbered on the sample.
 """
 import math
 import tkinter as tk
@@ -30,7 +30,8 @@ class SampleMap:
         self.coordinates = ttk.Label(self.card, text='', style='Muted.TLabel')
         self.coordinates.pack(side=tk.TOP, anchor='w')
         self.positions = {}               # (set, row, column) -> (x, y)
-        self.screen = None                # function: stage (x, y) -> canvas (x, y), or None if nothing to draw
+        self.screen = None                # function: stage (x, y) -> canvas (x, y)
+        self.rough = True                 # True until the setup has found the real layout
         self.redraw()
         self.tick()
 
@@ -39,19 +40,38 @@ class SampleMap:
         cavity_map = self.control.map
         canvas = self.canvas
         canvas.delete('all')
+        rows, columns = cavity_map.row_letters(), cavity_map.columns()
+        fitted = cavity_map.fit() is not None
+
+        # Where every cavity is. Once the setup has found enough positions this is the real
+        # (fitted) layout; before that it is a rough picture of the sample, fixed on the first
+        # saved cavity (or, if nothing is saved yet, on where the stage is now).
         self.positions, kinds = {}, {}
+        if not fitted:
+            saved = sorted(cavity_map.points)
+            if saved:
+                anchor_key = saved[0]
+                anchor_xy = (cavity_map.points[anchor_key]['x'], cavity_map.points[anchor_key]['y'])
+            else:
+                anchor_key = (cavity_map.set_names()[0], rows[0], columns[0])
+                try:
+                    anchor_xy = tuple(float(v) for v in self.control.current_position()[:2])
+                except (AttributeError, TypeError, ValueError):
+                    anchor_xy = (0.0, 0.0)
         for set_name in cavity_map.set_names():
-            for row in cavity_map.row_letters():
-                for column in cavity_map.columns():
-                    x, y, _, kind, _ = cavity_map.lookup(set_name, row, column)
-                    if kind is not None:
-                        self.positions[(set_name, row, column)] = (x, y)
-                        kinds[(set_name, row, column)] = kind
-        if not self.positions:
-            self.screen = None
-            canvas.create_text(WIDTH / 2, HEIGHT / 2, text='The map appears after the setup.', fill=MUTED,
-                               width=WIDTH - 40, justify='center')
-            return
+            for row in rows:
+                for column in columns:
+                    key = (set_name, row, column)
+                    if cavity_map.is_saved(*key):
+                        self.positions[key] = (cavity_map.points[key]['x'], cavity_map.points[key]['y'])
+                        kinds[key] = 'saved'
+                    elif fitted:
+                        self.positions[key] = cavity_map.lookup(*key)[:2]
+                        kinds[key] = 'guessed'
+                    else:
+                        self.positions[key] = cavity_map.rough_position(key, anchor_key, anchor_xy)
+                        kinds[key] = 'rough'
+        self.rough = not fitted
 
         xs = [x for x, _ in self.positions.values()]
         ys = [y for _, y in self.positions.values()]
@@ -61,27 +81,27 @@ class SampleMap:
         y_offset = (HEIGHT - (y_max - y_min) * scale) / 2
         self.screen = lambda x, y: (x_offset + (x - x_min) * scale, y_offset + (y_max - y) * scale)
 
-        # the sets: an outline around the four corner cavities, a little bigger
-        rows, columns = cavity_map.row_letters(), cavity_map.columns()
+        # the sets: an outline around the four corner cavities, a little bigger, with the set name
         for set_name in cavity_map.set_names():
-            corners = [self.positions.get((set_name, row, column)) for row, column in
+            corners = [self.positions[(set_name, row, column)] for row, column in
                        [(rows[0], columns[0]), (rows[-1], columns[0]), (rows[-1], columns[-1]), (rows[0], columns[-1])]]
-            if None in corners:
-                continue
             centre_x = sum(x for x, _ in corners) / 4
             centre_y = sum(y for _, y in corners) / 4
             points = []
             for x, y in corners:
-                points += self.screen(centre_x + (x - centre_x) * 1.12, centre_y + (y - centre_y) * 1.12)
+                points += self.screen(centre_x + (x - centre_x) * 1.14, centre_y + (y - centre_y) * 1.14)
             canvas.create_polygon(points, fill='#242426', outline='#3A3A3C')
+            canvas.create_text(points[0] + 3, points[1] - 2, text=set_name, anchor='sw', fill=MUTED,
+                               font=('TkDefaultFont', 8))
 
-        # the cavities: green = saved, grey = worked out
+        # the cavities: green = saved, grey = worked out (dimmer while it is only a rough picture)
         for key, (x, y) in self.positions.items():
             sx, sy = self.screen(x, y)
-            saved = kinds[key] == 'saved'
-            radius = 2.2 if saved else 1.2
-            canvas.create_oval(sx - radius, sy - radius, sx + radius, sy + radius,
-                               fill=OK if saved else '#636366', outline='')
+            if kinds[key] == 'saved':
+                radius, colour = 2.4, OK
+            else:
+                radius, colour = 1.3, '#636366' if kinds[key] == 'guessed' else '#48484A'
+            canvas.create_oval(sx - radius, sy - radius, sx + radius, sy + radius, fill=colour, outline='')
 
     # ---------- you are here (every moment) ----------
     def tick(self):
@@ -95,16 +115,20 @@ class SampleMap:
             x, y = float(x), float(y)
         except (AttributeError, TypeError, ValueError):
             return                                          # the axes have not been set yet
-        self.coordinates.config(text=f'x {x:.1f}    y {y:.1f}')
-        if self.screen is None:
-            self.where.config(text='')
-            return
+        rough = ' (rough)' if self.rough else ''
+        self.coordinates.config(text=f'x {x:.1f}    y {y:.1f}{rough}')
         sx, sy = self.screen(x, y)
-        sx, sy = min(max(sx, 4), WIDTH - 4), min(max(sy, 4), HEIGHT - 4)         # stay on the map
-        self.canvas.create_oval(sx - 9, sy - 9, sx + 9, sy + 9, outline=ACCENT, width=1, tags='marker')
+        edge = 12                                           # keep the whole marker inside the map
+        off_map = not (edge <= sx <= WIDTH - edge and edge <= sy <= HEIGHT - edge)
+        sx, sy = min(max(sx, edge), WIDTH - edge), min(max(sy, edge), HEIGHT - edge)
+        self.canvas.create_oval(sx - 9, sy - 9, sx + 9, sy + 9, outline=ACCENT, width=1,
+                                dash=(3, 3) if off_map else None, tags='marker')
         self.canvas.create_oval(sx - 3.5, sy - 3.5, sx + 3.5, sy + 3.5, fill=ACCENT, outline='', tags='marker')
 
         nearest = min(self.positions, key=lambda key: math.hypot(self.positions[key][0] - x,
                                                                   self.positions[key][1] - y))
         distance = math.hypot(self.positions[nearest][0] - x, self.positions[nearest][1] - y)
-        self.where.config(text=display_name(*nearest) if distance <= NEAR_UM else 'Between cavities')
+        if off_map:
+            self.where.config(text='Off the map')
+        else:
+            self.where.config(text=display_name(*nearest) if distance <= NEAR_UM else 'Between cavities')
