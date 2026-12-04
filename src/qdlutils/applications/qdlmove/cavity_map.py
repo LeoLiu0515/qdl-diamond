@@ -105,6 +105,13 @@ class CavityMap:
         self.configured = True
         self.save()
 
+    def set_cavity_size(self, lines: int, numbers: int) -> None:
+        """How many cavities a set has: `lines` letters (A, B, ...) and `numbers` cavities down each line.
+        Every set has the same size."""
+        self.sample['cavity_rows'] = int(lines)
+        self.sample['cavity_columns'] = int(numbers)
+        self.save()
+
     # ---------- the names that exist ----------
     def set_names(self):
         return list(self.sample['sets'])
@@ -123,19 +130,27 @@ class CavityMap:
 
     def anchor_sets(self):
         """The sets to calibrate on: the three that are farthest apart (the biggest triangle).
-        A long thin set of anchors would make the guesses far away less accurate."""
+        A long thin set of anchors would make the guesses far away less accurate.
+        If all sets lie in one line, two sets are enough: the two farthest apart."""
         names = self.set_names()
-        if len(names) <= 3:
+        if len(names) < 2:
             return names
-        best, best_area = names[:3], -1.0
+        indices = {name: set_indices(name) for name in names}
+        best, best_area = None, 0.0
         for a in range(len(names)):
             for b in range(a + 1, len(names)):
                 for c in range(b + 1, len(names)):
-                    (i1, j1), (i2, j2), (i3, j3) = (set_indices(names[k]) for k in (a, b, c))
+                    (i1, j1), (i2, j2), (i3, j3) = indices[names[a]], indices[names[b]], indices[names[c]]
                     area = abs((i2 - i1) * (j3 - j1) - (i3 - i1) * (j2 - j1)) / 2
                     if area > best_area:
                         best, best_area = [names[a], names[b], names[c]], area
-        return best
+        if best is not None:
+            return best
+        # all in one line (or only two sets): the two farthest apart
+        far = max(((x, y) for x in names for y in names if x < y),
+                  key=lambda pair: (indices[pair[0]][0] - indices[pair[1]][0]) ** 2
+                  + (indices[pair[0]][1] - indices[pair[1]][1]) ** 2)
+        return list(far)
 
     # ---------- saving a position ----------
     def is_saved(self, set_name: str, row: str, column: int) -> bool:

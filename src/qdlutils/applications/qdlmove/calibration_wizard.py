@@ -18,6 +18,10 @@ PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
 PILL_PITCH_X, PILL_PITCH_Y = 36, 15         # distance between neighbouring cavities
 
 
+MAX_LINES, MAX_NUMBERS = 8, 16            # the biggest set the size picker can describe
+SIZE_TILE, SIZE_GAP = 16, 3               # the tiles of the size picker (pixels)
+
+
 def make_steps(cavity_map):
     """The list of (set, row, column, what-it-is) to visit."""
     anchors = cavity_map.anchor_sets()
@@ -79,6 +83,53 @@ class TileMap(tk.Canvas):
             x, y = c * (TILE + TILE_GAP), r * (TILE + TILE_GAP)
             fill = ACCENT if var.get() else (HOVER if (r, c) == self.hover else RAISED)
             rounded_rectangle(self, x, y, x + TILE, y + TILE, 8, fill=fill)
+
+
+class SizePicker(tk.Canvas):
+    """Shows the lines (letters) of a set left to right and the cavities down each line.
+    Click the LAST cavity (bottom right) and everything from the top-left to there turns blue."""
+
+    def __init__(self, parent: tk.Misc, lines: int, numbers: int, on_change):
+        pitch = SIZE_TILE + SIZE_GAP
+        super().__init__(parent, width=MAX_LINES * pitch - SIZE_GAP, height=MAX_NUMBERS * pitch - SIZE_GAP,
+                         bg=BG, highlightthickness=0, cursor='hand2')
+        self.lines, self.numbers = lines, numbers
+        self.on_change = on_change
+        self.hover = None
+        self.bind('<Button-1>', self.click)
+        self.bind('<Motion>', lambda event: self.set_hover(self.tile_at(event)))
+        self.bind('<Leave>', lambda event: self.set_hover(None))
+        self.draw()
+
+    def tile_at(self, event):
+        pitch = SIZE_TILE + SIZE_GAP
+        x, y = event.x // pitch, event.y // pitch
+        return (x, y) if 0 <= x < MAX_LINES and 0 <= y < MAX_NUMBERS else None
+
+    def click(self, event):
+        tile = self.tile_at(event)
+        if tile is not None:
+            self.lines, self.numbers = tile[0] + 1, tile[1] + 1
+            self.draw()
+            self.on_change(self.lines, self.numbers)
+
+    def set_hover(self, tile):
+        if tile != self.hover:
+            self.hover = tile
+            self.draw()
+
+    def draw(self):
+        self.delete('all')
+        pitch = SIZE_TILE + SIZE_GAP
+        for x in range(MAX_LINES):
+            for y in range(MAX_NUMBERS):
+                if x < self.lines and y < self.numbers:
+                    fill = ACCENT
+                elif self.hover is not None and x <= self.hover[0] and y <= self.hover[1]:
+                    fill = HOVER                       # preview of what a click would select
+                else:
+                    fill = RAISED
+                rounded_rectangle(self, x * pitch, y * pitch, x * pitch + SIZE_TILE, y * pitch + SIZE_TILE, 4, fill=fill)
 
 
 class CalibrationWizard():
@@ -145,6 +196,29 @@ class CalibrationWizard():
             self.table_message.config(text='Tick at least one set.')
             return
         self.map.set_sample(sets)
+        self.control.redraw()
+        self.show_size_page()
+
+    # ---------- page 2: how big is a set ----------
+    def show_size_page(self):
+        self.clear()
+        self.text('How big is a set?', big=True)
+        self.text('Click its last cavity (bottom right).', muted=True, pady=(0, 6))
+        s = self.map.sample
+        self.size = [s['cavity_rows'], s['cavity_columns']]
+        self.size_picker = SizePicker(self.card, self.size[0], self.size[1], self.size_changed)
+        self.size_picker.pack(side=tk.TOP, anchor='w', pady=[0, 6])
+        self.size_label = ttk.Label(self.card, text='', style='Muted.TLabel')
+        self.size_label.pack(side=tk.TOP, anchor='w')
+        self.size_changed(*self.size)
+        self.footer([('Back', self.show_table_page, tk.LEFT)], 'Continue', self.after_size_page)
+
+    def size_changed(self, lines: int, numbers: int):
+        self.size = [lines, numbers]
+        self.size_label.config(text=f'{lines} lines (A\u2013{chr(ord("A") + lines - 1)}) \u00D7 {numbers}')
+
+    def after_size_page(self):
+        self.map.set_cavity_size(*self.size)
         self.control.redraw()
         self.steps = make_steps(self.map)
         self.step_index = 0
@@ -229,7 +303,7 @@ class CalibrationWizard():
 
     def back(self):
         if self.step_index == 0:
-            self.show_table_page()
+            self.show_size_page()
         else:
             self.step_index -= 1
             self.show_step_page()

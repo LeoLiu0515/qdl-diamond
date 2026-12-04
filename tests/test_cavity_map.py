@@ -128,6 +128,43 @@ def test_one_set_sample_needs_only_the_cavities_of_that_set():
     assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
 
 
+def test_sets_can_have_other_sizes():
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    for lines, numbers in [(3, 8), (5, 13), (4, 12)]:
+        m = new_map()
+        m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+        m.set_cavity_size(lines, numbers)
+        assert len(m.row_letters()) == lines and len(m.columns()) == numbers
+        assert CavityMap(m.path).sample['cavity_columns'] == numbers          # kept in the file
+        steps = make_steps(m)
+        last_letter = chr(ord('A') + lines - 1)
+        assert steps[3][1:3] == ('A', numbers) and steps[4][1:3] == (last_letter, 1)
+        # work out the sample with this size from the five steps; every cavity is found
+        true = lambda s, r, c: true_position(s, r, c)
+        for s_, r_, c_, _ in steps:
+            save_true(m, s_, r_, c_)
+        x, y, _, kind, _ = m.lookup('42', last_letter, numbers)
+        tx, ty = true_position('42', last_letter, numbers)
+        assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6, (lines, numbers)
+
+
+def test_sets_in_one_line_need_only_two_anchor_sets():
+    m = new_map()
+    m.set_sample(['11', '21', '31', '41', '51'])                # a single column of sets
+    assert m.anchor_sets() == ['11', '51']
+    m.set_sample(['11', '12'])
+    assert m.anchor_sets() == ['11', '12']
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    m.set_sample(['11', '21', '31', '41', '51'])
+    steps = make_steps(m)
+    assert len(steps) == 4                                       # 2 sets + 2 cavities inside the first
+    for s_, r_, c_, _ in steps:
+        save_true(m, s_, r_, c_)
+    x, y, _, kind, _ = m.lookup('31', 'C', 5)
+    tx, ty = true_position('31', 'C', 5)
+    assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
