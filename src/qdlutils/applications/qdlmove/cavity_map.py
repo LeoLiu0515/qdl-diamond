@@ -1,8 +1,8 @@
 """Remember where cavities are, and work out where the other ones are.
 
 The sample is a grid of SETS (named 11, 12, 21, ... : first digit = row of sets,
-second digit = column of sets). Every set is a grid of CAVITIES (row letter A, B, C, D
-and column number 1 ... 12). So 11A02 = set 11, row A, column 2.
+second digit = column of sets). Every set is a grid of CAVITIES (row letter A, B, C, ...
+and column number 1, 2, 3, ...). So 11A02 = set 11, row A, column 2.
 
 What is stored (file cavities.yaml): the size of these grids, and for every cavity
 you saved, the stage position x, y (micros, in um) and z (piezo, in um).
@@ -25,9 +25,9 @@ How a position is worked out:
 import numpy as np
 import yaml
 
-# Before you set anything up: 5 x 2 sets, and every cell of a 4 x 12 set has a cavity.
+# Before you set anything up: 5 x 2 sets, and every cell of a 4-row set has a cavity.
 # 'cavities' lists, for each row letter, the column numbers where a cavity really exists.
-MAX_ROWS, MAX_COLUMNS = 8, 12          # size of the table you tick in the Calibrate window
+MAX_ROWS, MAX_COLUMNS = 8, 8           # size of the table you tick in the Calibrate window
 DEFAULT_SAMPLE = {'set_rows': 5, 'set_columns': 2,
                   'cavities': {chr(ord('A') + r): list(range(1, MAX_COLUMNS + 1)) for r in range(4)}}
 

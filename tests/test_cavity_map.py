@@ -37,14 +37,14 @@ def save_true(m, set_name, row, col, bumpy=False):
     m.save_point(set_name, row, col, x, y, true_z(x, y))
 
 
-# What the Calibrate window asks for: 3 sets' A01, then A12 and D01 inside set 11.
-CALIBRATION = [('11', 'A', 1), ('51', 'A', 1), ('52', 'A', 1), ('11', 'A', 12), ('11', 'D', 1)]
+# What the Calibrate window asks for: 3 sets' A01, then A08 and D01 inside set 11.
+CALIBRATION = [('11', 'A', 1), ('51', 'A', 1), ('52', 'A', 1), ('11', 'A', 8), ('11', 'D', 1)]
 
 
 def test_names():
     m = new_map()
     assert m.set_names() == ['11', '12', '21', '22', '31', '32', '41', '42', '51', '52']
-    assert m.row_letters() == list('ABCD') and m.columns() == list(range(1, 13))
+    assert m.row_letters() == list('ABCD') and m.columns() == list(range(1, 9))
 
 
 def test_cannot_guess_before_calibration():
@@ -60,7 +60,7 @@ def test_guess_after_calibration_exact():
     m = new_map()
     for key in CALIBRATION:
         save_true(m, *key)
-    for target in [('11', 'C', 5), ('42', 'B', 9), ('21', 'D', 12), ('12', 'A', 7)]:
+    for target in [('11', 'C', 5), ('42', 'B', 6), ('21', 'D', 8), ('12', 'A', 7)]:
         x, y, z, kind, _ = m.lookup(*target)
         tx, ty = true_position(*target)
         assert kind == 'guessed'
@@ -89,7 +89,7 @@ def test_saved_wins_and_file_roundtrip():
 
 def test_one_row_sample_needs_only_two_points():
     m = new_map()
-    m.set_sample(1, 1, {'A': list(range(1, 13))})     # one set, one row of 12
+    m.set_sample(1, 1, {'A': list(range(1, 13))})     # one set, one row of 12 (a file can hold more than the table)
     m.save_point('11', 'A', 1, 100, 200)
     m.save_point('11', 'A', 12, 320, 210)
     x, y, _, kind, _ = m.lookup('11', 'A', 7)
