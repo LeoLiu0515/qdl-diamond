@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import CavityMap
+from qdlutils.applications.qdlmove.style import FONTS, TEXT, OK, WARN, ERROR
 
 logger = logging.getLogger(__name__)
 
@@ -22,24 +23,20 @@ class CavityView():
     '''The widgets (no logic).'''
 
     def __init__(self, root_frame: tk.Frame):
-        self.base_frame = tk.Frame(root_frame)
-        self.base_frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=4, pady=8)
+        self.base_frame = ttk.LabelFrame(root_frame, text='Go to cavity', style='Card.TLabelframe', padding=12)
+        self.base_frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 10])
 
-        tk.Label(self.base_frame, text='Cavities', font='Helvetica 14').grid(
-            row=0, column=0, pady=[0, 5], columnspan=3)
+        self.name_box = ttk.Combobox(self.base_frame, width=10, font=FONTS['title'])   # type e.g. 11A02
+        self.name_box.grid(row=0, column=0, padx=[0, 8], sticky='w')
 
-        tk.Label(self.base_frame, text='Name', font='Helvetica 10', width=10).grid(row=1, column=0)
-        self.name_box = ttk.Combobox(self.base_frame, width=12)      # type a name like 11A02
-        self.name_box.grid(row=1, column=1)
-        self.go_button = tk.Button(self.base_frame, text='Go', width=8)
-        self.go_button.grid(row=1, column=2)
+        self.go_button = ttk.Button(self.base_frame, text='Go', style='Accent.TButton', width=8)
+        self.go_button.grid(row=0, column=1, padx=4)
+        self.save_button = ttk.Button(self.base_frame, text='Save here', width=10)
+        self.save_button.grid(row=0, column=2, padx=4)
 
-        self.save_button = tk.Button(self.base_frame, text='Save here', width=12)
-        self.save_button.grid(row=2, column=1, pady=[4, 0])
-
-        self.status = tk.Label(self.base_frame, text='Type a cavity name, e.g. 11A02',
-                               font='Helvetica 10', wraplength=380, justify='left')
-        self.status.grid(row=3, column=0, columnspan=3, pady=[6, 0])
+        self.status = ttk.Label(self.base_frame, text='Type a cavity name like 11A02, then press Enter or Go.',
+                                style='Status.TLabel', wraplength=420, justify='left')
+        self.status.grid(row=1, column=0, columnspan=3, sticky='w', pady=[10, 0])
 
 
 class CavityControl():
@@ -59,8 +56,9 @@ class CavityControl():
     def refresh_names(self):
         self.gui.name_box['values'] = sorted(self.map.points)
 
-    def say(self, text: str):
-        self.gui.status.config(text=text)
+    def say(self, text: str, color: str = None):
+        """Show a message under the name box. Color: OK (green), WARN (amber), ERROR (red)."""
+        self.gui.status.config(text=text, foreground=color or TEXT)
         logger.info(text)
 
     # ---------- where the stage is now ----------
@@ -78,20 +76,20 @@ class CavityControl():
             x, y, z = self.current_position()
             self.map.save_point(name, x, y, z)
         except ValueError as error:
-            self.say(str(error))
+            self.say(str(error), ERROR)
             return
         self.refresh_names()
-        self.say(f'Saved {name.strip().upper()}: x={x:.1f}, y={y:.1f}, z={z:.2f}')
+        self.say(f'Saved {name.strip().upper()}: x={x:.1f}, y={y:.1f}, z={z:.2f}', OK)
 
     def go(self, tkinter_event=None):
         name = self.gui.name_box.get()
         try:
             x, y, z, kind, message = self.map.lookup(name)
         except ValueError as error:
-            self.say(str(error))
+            self.say(str(error), ERROR)
             return
         if kind is None:
-            self.say(message)
+            self.say(message, ERROR)
             return
 
         # Use the existing controls, so the window readouts update as usual.
@@ -105,7 +103,7 @@ class CavityControl():
                 self.set_entry_and_move(self.parent.piezos_application, 3, z)
             else:
                 z_note = f' z NOT moved (would jump {jump:.1f} um, limit {MAX_Z_JUMP_UM:.0f}).'
-        self.say(message + z_note)
+        self.say(message + z_note, OK if kind == 'saved' and not z_note else WARN)
         self.parent.root.focus_set()
 
     @staticmethod

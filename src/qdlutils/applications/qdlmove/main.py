@@ -12,6 +12,7 @@ from qdlutils.applications.qdlmove.application_gui import (
     )
 from qdlutils.applications.qdlmove.application_controller import MovementController
 from qdlutils.applications.qdlmove.cavity_panel import CavityControl
+from qdlutils.applications.qdlmove.style import APP_TITLE
 
 from qdlutils.hardware.micrometers.newportmicrometer import NewportMicrometer
 from qdlutils.hardware.nidaq.analogoutputs.nidaqposition import NidaqPositionController
@@ -176,7 +177,7 @@ class PositionControllerApplication():
         This function launches the application itself.
         '''
         # Set the title of the app window
-        self.root.title("qdlmove")
+        self.root.title(APP_TITLE)
         # Display the window (not in task bar)
         self.root.deiconify()
         # Launch the main loop if root
