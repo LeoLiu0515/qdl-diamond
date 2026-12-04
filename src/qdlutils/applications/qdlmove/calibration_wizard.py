@@ -69,10 +69,11 @@ class CalibrationWizard():
             ttk.Label(bottom, text=dots, style='Muted.TLabel').pack(side=tk.TOP, pady=[0, 8])
         ttk.Button(bottom, text=continue_text, style='Accent.TButton', command=continue_command).pack(
             side=tk.TOP, fill=tk.X, ipady=4)
-        small = ttk.Frame(bottom, style='Card.TFrame')
-        small.pack(side=tk.TOP, fill=tk.X, pady=[8, 0])
-        for text, command, side in left_buttons:
-            ttk.Button(small, text=text, command=command).pack(side=side, padx=[0, 6])
+        if left_buttons:
+            small = ttk.Frame(bottom, style='Card.TFrame')
+            small.pack(side=tk.TOP, fill=tk.X, pady=[8, 0])
+            for text, command, side in left_buttons:
+                ttk.Button(small, text=text, command=command).pack(side=side, padx=[0, 6])
 
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):

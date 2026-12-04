@@ -93,8 +93,9 @@ class AxisPanelView():
 
         # Column titles
         for column, text in enumerate(['', 'Now', 'Go to', '', 'Step']):
+            # "Now" sits over the right-aligned numbers; the other headings start at their box
             ttk.Label(self.base_frame, text=text, style='Muted.TLabel').grid(
-                row=0, column=column, sticky='w', padx=4)
+                row=0, column=column, sticky='e' if text == 'Now' else 'w', padx=4, pady=[0, 2])
 
         for number, label in enumerate(axis_labels, start=1):
             row = number
