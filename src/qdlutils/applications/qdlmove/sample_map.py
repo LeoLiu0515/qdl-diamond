@@ -12,7 +12,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import display_name
-from qdlutils.applications.qdlmove.style import ACCENT, BG, MUTED, OK, RAISED, TEXT, make_card
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, MAP_DOT, MAP_DOT_ROUGH, MAP_SET_FILL, MAP_SET_LINE,
+                                                 MUTED, OK, make_card)
 
 WIDTH, HEIGHT, MARGIN = 230, 470, 14
 NEAR_UM = 40.0            # "near 11A03" is only shown when the stage is this close to a cavity
@@ -90,18 +91,20 @@ class SampleMap:
             points = []
             for x, y in corners:
                 points += self.screen(centre_x + (x - centre_x) * 1.14, centre_y + (y - centre_y) * 1.14)
-            canvas.create_polygon(points, fill='#242426', outline='#3A3A3C')
-            canvas.create_text(points[0] + 3, points[1] - 2, text=set_name, anchor='sw', fill=MUTED,
+            canvas.create_polygon(points, fill=MAP_SET_FILL, outline=MAP_SET_LINE)
+            # the set name, inside the outline at the top left (A1 corner)
+            canvas.create_text(points[0] + 5, points[1] + 4, text=set_name, anchor='nw', fill=MUTED,
                                font=('TkDefaultFont', 8))
 
-        # the cavities: green = saved, grey = worked out (dimmer while it is only a rough picture)
+        # the cavities, drawn like the real ones: small flat capsules, snapped to whole pixels so they
+        # all look the same. Green = saved, blue-grey = worked out (dimmer while it is only a rough picture).
         for key, (x, y) in self.positions.items():
-            sx, sy = self.screen(x, y)
+            sx, sy = (round(v) for v in self.screen(x, y))
             if kinds[key] == 'saved':
-                radius, colour = 2.4, OK
+                half, thickness, colour = 5, 4, OK
             else:
-                radius, colour = 1.3, '#636366' if kinds[key] == 'guessed' else '#48484A'
-            canvas.create_oval(sx - radius, sy - radius, sx + radius, sy + radius, fill=colour, outline='')
+                half, thickness, colour = 4, 3, MAP_DOT if kinds[key] == 'guessed' else MAP_DOT_ROUGH
+            canvas.create_line(sx - half, sy, sx + half, sy, width=thickness, capstyle='round', fill=colour)
 
     # ---------- you are here (every moment) ----------
     def tick(self):

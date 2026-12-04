@@ -1,6 +1,6 @@
 """Colors, fonts and the window title. Everything about how the window LOOKS is in this one file.
 
-The idea: a quiet instrument panel for a dark lab, in Apple's own neutral dark greys (no colour tint).
+The idea: a quiet instrument panel for a dark lab, in the colours of the sample (ink blue and brass).
 One surface, no boxes around things.
 Groups are separated by space and by type, not by lines. Things you can press or type into
 are slightly raised from the surface. One accent colour, used for the one thing that matters.
@@ -10,24 +10,33 @@ from tkinter import ttk, font as tkfont
 
 APP_TITLE = 'QDL Cavity Navigator'
 
-BG = '#1C1C1E'         # the window (and, on purpose, every panel: there are no cards)
+# The colours come from the sample itself: gold-rimmed cavities on deep ink-blue (see the photo of the
+# cavities). Warm off-white text, one brass accent, everything else quiet.
+BG = '#0C1120'         # the window (and, on purpose, every panel: there are no cards)
 CARD = BG
-RAISED = '#2C2C2E'     # buttons and boxes you can use
-HOVER = '#3A3A3C'
-LINE = '#38383A'       # the rare hairline
+RAISED = '#171E33'     # buttons and boxes you can use
+HOVER = '#222B47'
+LINE = '#252E4A'       # the rare hairline
 FIELD = RAISED
-EDGE = '#98989D'
-TEXT = '#F5F5F7'
-MUTED = '#98989D'
-ACCENT = '#0A84FF'     # the one thing that matters (the main button, what is selected)
-ACCENT_TEXT = '#64B5FF'   # accent as text on the window
-OK = '#30D158'         # saved
-SAVED_FILL = '#1E3A2A'    # a saved cavity / set: dark green with green text
-SAVED_HOVER = '#27503A'
-OFF_PILL = '#48484A'      # a cavity that is not the target, in the setup pictures
-WARN = '#FF9F0A'       # guessed, check it
-ERROR = '#FF453A'      # could not do it
-ON_ACCENT = '#06121F'  # text on the accent colour (5.2:1)
+EDGE = '#8E95AB'
+TEXT = '#EEE9DD'       # 15.5:1 on the window
+MUTED = '#8E95AB'      # 6.3:1 on the window
+ACCENT = '#E2B04C'     # brass: the one thing that matters (the main button, what is selected)
+ACCENT_HOVER = '#EDC468'
+ACCENT_PRESSED = '#C99A38'
+ACCENT_TEXT = '#E2B04C'   # the accent as text on the window (9.4:1)
+ON_ACCENT = '#15110A'     # text on the accent colour (9.4:1)
+OK = '#56D6A8'         # saved (6.9:1 on its fill)
+SAVED_FILL = '#123A32'    # a saved cavity or set: dark green with green text
+SAVED_HOVER = '#1A4D43'
+OFF_PILL = '#2C3555'      # a cavity that is not the target, in the setup pictures
+WARN = '#FF9466'       # guessed, check it
+ERROR = '#FF6B63'      # could not do it
+# the map of the sample
+MAP_SET_FILL = '#10172A'
+MAP_SET_LINE = '#2A3556'
+MAP_DOT = '#5A6590'
+MAP_DOT_ROUGH = '#363F62'
 
 FONTS = {}             # kept here so Tk does not throw the fonts away
 
@@ -67,9 +76,9 @@ def apply_style(root: tk.Misc) -> None:
           bordercolor=[('active', HOVER)], lightcolor=[('active', HOVER)], darkcolor=[('active', HOVER)])
     s.configure('Accent.TButton', background=ACCENT, foreground=ON_ACCENT, font=FONTS['bold'],
                 padding=(16, 8), focuscolor=ACCENT, bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT)
-    s.map('Accent.TButton', background=[('active', '#3D9BFF'), ('pressed', '#0070DD')],
-          bordercolor=[('active', '#3D9BFF')], lightcolor=[('active', '#3D9BFF')],
-          darkcolor=[('active', '#3D9BFF')], foreground=[('disabled', MUTED)])
+    s.map('Accent.TButton', background=[('active', ACCENT_HOVER), ('pressed', ACCENT_PRESSED)],
+          bordercolor=[('active', ACCENT_HOVER)], lightcolor=[('active', ACCENT_HOVER)],
+          darkcolor=[('active', ACCENT_HOVER)], foreground=[('disabled', MUTED)])
     s.configure('Quiet.TButton', background=BG, foreground=ACCENT_TEXT, padding=(10, 6), focuscolor=BG, **flat)
     s.map('Quiet.TButton', background=[('active', RAISED)], bordercolor=[('active', RAISED)],
           lightcolor=[('active', RAISED)], darkcolor=[('active', RAISED)])
@@ -80,7 +89,7 @@ def apply_style(root: tk.Misc) -> None:
     s.map('CellSaved.TButton', background=[('active', SAVED_HOVER)])
     s.configure('CellSelected.TButton', padding=(0, 6), anchor='center', background=ACCENT, foreground=ON_ACCENT,
                 font=FONTS['bold'], bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT)
-    s.map('CellSelected.TButton', background=[('active', '#3D9BFF')])
+    s.map('CellSelected.TButton', background=[('active', ACCENT_HOVER)])
 
     # Boxes you type in: filled, no outline; a thin accent outline only while typing
     s.configure('TEntry', fieldbackground=RAISED, foreground=TEXT, insertcolor=TEXT, padding=(8, 6),
