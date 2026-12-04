@@ -11,7 +11,7 @@ from tkinter import ttk, font as tkfont
 APP_TITLE = 'QDL Cavity Navigator'
 
 # Calm neutral greys and ONE soft blue. State is shown by brightness and that one blue, not by a
-# rainbow: saved = deep blue, selected = bright blue, guessed = plain text. Only errors get a warm colour.
+# rainbow: saved = dark blue, selected = the accent blue, guessed = plain text. Only errors get a warm colour.
 BG = '#0A0A0A'         # the window (and, on purpose, every panel: there are no cards)
 CARD = BG
 RAISED = '#3C3C3C'     # buttons and boxes you can use
@@ -21,23 +21,24 @@ FIELD = RAISED
 EDGE = '#C0C0C0'
 TEXT = '#FFFFFF'       # 19.8:1 on the window
 MUTED = '#C0C0C0'      # 10.9:1 on the window
-ACCENT = '#5CABFF'     # the one colour: the main button, what is selected, you are here
-ACCENT_HOVER = '#80BEFF'
-ACCENT_PRESSED = '#3D94F0'
-ACCENT_TEXT = '#5CABFF'   # the accent as text on the window (8.2:1)
-ON_ACCENT = '#000000'     # text on the accent colour (8.7:1)
+ACCENT = '#1F6FEB'     # the one colour (a deep blue, not a pastel): the main button, what is selected, you are here
+ACCENT_HOVER = '#388BFD'
+ACCENT_PRESSED = '#1658B8'
+ACCENT_TEXT = '#FFFFFF'   # quiet buttons are plain white text (19.8:1)
+ON_ACCENT = '#FFFFFF'     # text on the accent colour (4.6:1)
 OK = '#FFFFFF'         # saved: white text on a deep blue (8.3:1)
-SAVED_FILL = '#1F4E8C'    # a saved cavity or set: a blue tint of the grey
-SAVED_HOVER = '#2A62AD'
+SAVED_FILL = '#123463'    # a saved cavity or set: a blue tint of the grey
+SAVED_HOVER = '#1B4A8C'
 OFF_PILL = '#5A5A5A'      # a cavity that is not the target, in the setup pictures
 WARN = TEXT            # guessed: plain text (the word "guess" says it)
 ERROR = '#FF9A92'      # could not do it (the only warm colour)
 # the map of the sample
 MAP_SET_FILL = '#161616'
-MAP_SET_LINE = '#6E6E6E'
-MAP_DOT = '#B8B8B8'
-MAP_DOT_ROUGH = '#777777'
-MAP_SAVED = '#FFFFFF'     # saved cavities are the brightest dots
+MAP_SET_LINE = '#444444'
+MAP_DOT = '#707070'
+MAP_DOT_ROUGH = '#484848'
+MAP_SAVED = '#2F81F7'     # saved cavities on the map (the marker is white, so they never look alike)
+MAP_MARKER = '#FFFFFF'     # saved cavities are the brightest dots
 
 FONTS = {}             # kept here so Tk does not throw the fonts away
 
@@ -107,6 +108,13 @@ def apply_style(root: tk.Misc) -> None:
     s.map('TCheckbutton', indicatorbackground=[('selected', ACCENT), ('active', HOVER)],
           indicatorforeground=[('selected', ON_ACCENT)], background=[('active', BG)],
           foreground=[('active', TEXT)])
+
+
+def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):
+    """A rectangle with rounded corners, drawn on a canvas."""
+    points = [x1 + radius, y1, x2 - radius, y1, x2, y1, x2, y1 + radius, x2, y2 - radius, x2, y2,
+              x2 - radius, y2, x1 + radius, y2, x1, y2, x1, y2 - radius, x1, y1 + radius, x1, y1]
+    return canvas.create_polygon(points, smooth=True, **options)
 
 
 def make_card(parent: tk.Misc, title: str) -> ttk.Frame:

@@ -11,7 +11,7 @@ from tkinter import ttk
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
 from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, OFF_PILL, ON_ACCENT, RAISED,
-                                                 SAVED_FILL, make_card)
+                                                 SAVED_FILL, make_card, rounded_rectangle)
 
 CELL = 22          # size of one set square in the pictures (pixels)
 PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
@@ -37,12 +37,6 @@ def make_steps(cavity_map):
 
 
 TILE, TILE_GAP = 30, 6           # the tiles of the set map (pixels)
-
-
-def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):
-    points = [x1 + radius, y1, x2 - radius, y1, x2, y1, x2, y1 + radius, x2, y2 - radius, x2, y2,
-              x2 - radius, y2, x1 + radius, y2, x1, y2, x1, y2 - radius, x1, y1 + radius, x1, y1]
-    return canvas.create_polygon(points, smooth=True, **options)
 
 
 class TileMap(tk.Canvas):

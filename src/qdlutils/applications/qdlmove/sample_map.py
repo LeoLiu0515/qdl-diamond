@@ -14,10 +14,10 @@ import numpy as np
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import ROUGH_STEPS, display_name, row_number, set_indices
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, MAP_DOT, MAP_DOT_ROUGH, MAP_SET_FILL, MAP_SET_LINE,
-                                                 MAP_SAVED, MUTED, make_card)
+from qdlutils.applications.qdlmove.style import (BG, MAP_DOT, MAP_DOT_ROUGH, MAP_MARKER, MAP_SAVED, MAP_SET_FILL,
+                                                 MAP_SET_LINE, MUTED, make_card, rounded_rectangle)
 
-WIDTH, HEIGHT, MARGIN = 230, 470, 14
+WIDTH, HEIGHT, MARGIN = 250, 500, 12
 NEAR_UM = 40.0            # "near 11A03" is only shown when the stage is this close to a cavity
 
 
@@ -97,7 +97,7 @@ class SampleMap:
         shown = [upright(*xy) for xy in self.positions.values()]
         xs, ys = [x for x, _ in shown], [y for _, y in shown]
         x_min, x_max, y_min, y_max = min(xs), max(xs), min(ys), max(ys)
-        top = MARGIN + 12                                   # room above the first sets for their names
+        top = MARGIN + 14                                   # room above the first sets for their names
         scale = min((WIDTH - 2 * MARGIN) / max(x_max - x_min, 1), (HEIGHT - top - MARGIN) / max(y_max - y_min, 1))
         x_offset = (WIDTH - (x_max - x_min) * scale) / 2
         y_offset = top + (HEIGHT - top - MARGIN - (y_max - y_min) * scale) / 2
@@ -107,27 +107,30 @@ class SampleMap:
             return x_offset + (ux - x_min) * scale, y_offset + (y_max - uy) * scale
         self.screen = screen
 
-        # the sets: a plain outline around the four corner cavities, a little bigger, name above it
-        for set_name in cavity_map.set_names():
-            corners = [self.positions[(set_name, row, column)] for row, column in
-                       [(rows[0], columns[0]), (rows[-1], columns[0]), (rows[-1], columns[-1]), (rows[0], columns[-1])]]
-            centre_x = sum(x for x, _ in corners) / 4
-            centre_y = sum(y for _, y in corners) / 4
-            points = []
-            for x, y in corners:
-                points += [round(v) for v in self.screen(centre_x + (x - centre_x) * 1.14, centre_y + (y - centre_y) * 1.14)]
-            canvas.create_polygon(points, fill=MAP_SET_FILL, outline=MAP_SET_LINE)
-            canvas.create_text((points[0] + points[4]) / 2, min(points[1], points[5]) - 2, text=set_name, anchor='s',
-                               fill=MUTED, font=('TkDefaultFont', 8))
+        # Sizes are taken from the real spacing, so the picture has the proportions of the sample:
+        # a cavity is a flat capsule about 70% as long as the distance between two lines, and about
+        # half as thick as the distance between two cavities down a line. All whole pixels.
+        letter_px = math.hypot(*step_letter) * scale if len(rows) > 1 else 24.0
+        number_px = math.hypot(*step_number) * scale if len(columns) > 1 else 8.0
+        thickness = max(2, round(0.5 * number_px))
+        half = max(2, round((0.72 * letter_px - thickness) / 2))       # the round ends add `thickness` to the length
 
-        # the cavities, drawn like the real ones: small flat capsules, snapped to whole pixels so they
-        # all look the same. Bright = saved, grey = worked out (dimmer while it is only a rough picture).
+        # the sets: a soft rounded block around the cavities, its name above it
+        for set_name in cavity_map.set_names():
+            corners = [self.screen(*self.positions[(set_name, row, column)]) for row, column in
+                       [(rows[0], columns[0]), (rows[-1], columns[0]), (rows[-1], columns[-1]), (rows[0], columns[-1])]]
+            left = round(min(x for x, _ in corners) - half - 4)
+            right = round(max(x for x, _ in corners) + half + 4)
+            top_edge = round(min(y for _, y in corners) - number_px - 2)
+            bottom = round(max(y for _, y in corners) + number_px + 2)
+            rounded_rectangle(canvas, left, top_edge, right, bottom, 6, fill=MAP_SET_FILL, outline=MAP_SET_LINE)
+            canvas.create_text((left + right) / 2, top_edge - 3, text=set_name, anchor='s', fill=MUTED,
+                               font=('TkDefaultFont', 9))
+
+        # the cavities (bright blue = saved, grey = worked out, darker while it is only a rough picture)
         for key, (x, y) in self.positions.items():
             sx, sy = (round(v) for v in self.screen(x, y))
-            if kinds[key] == 'saved':
-                half, thickness, colour = 5, 4, MAP_SAVED
-            else:
-                half, thickness, colour = 4, 3, MAP_DOT if kinds[key] == 'guessed' else MAP_DOT_ROUGH
+            colour = MAP_SAVED if kinds[key] == 'saved' else (MAP_DOT if kinds[key] == 'guessed' else MAP_DOT_ROUGH)
             canvas.create_line(sx - half, sy, sx + half, sy, width=thickness, capstyle='round', fill=colour)
 
     # ---------- you are here (every moment) ----------
@@ -148,9 +151,11 @@ class SampleMap:
         edge = 12                                           # keep the whole marker inside the map
         off_map = not (edge <= sx <= WIDTH - edge and edge <= sy <= HEIGHT - edge)
         sx, sy = min(max(sx, edge), WIDTH - edge), min(max(sy, edge), HEIGHT - edge)
-        self.canvas.create_oval(sx - 9, sy - 9, sx + 9, sy + 9, outline=ACCENT, width=1,
-                                dash=(3, 3) if off_map else None, tags='marker')
-        self.canvas.create_oval(sx - 3.5, sy - 3.5, sx + 3.5, sy + 3.5, fill=ACCENT, outline='', tags='marker')
+        dash = (3, 3) if off_map else None
+        self.canvas.create_oval(sx - 10, sy - 10, sx + 10, sy + 10, outline=BG, width=5, tags='marker')    # dark halo
+        self.canvas.create_oval(sx - 10, sy - 10, sx + 10, sy + 10, outline=MAP_MARKER, width=2, dash=dash, tags='marker')
+        self.canvas.create_oval(sx - 5, sy - 5, sx + 5, sy + 5, fill=BG, outline='', tags='marker')
+        self.canvas.create_oval(sx - 3.5, sy - 3.5, sx + 3.5, sy + 3.5, fill=MAP_MARKER, outline='', tags='marker')
 
         nearest = min(self.positions, key=lambda key: math.hypot(self.positions[key][0] - x,
                                                                   self.positions[key][1] - y))
