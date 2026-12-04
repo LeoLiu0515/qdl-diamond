@@ -1,5 +1,7 @@
 import tkinter as tk
 
+from qdlutils.applications.qdlmove.cavity_panel import CavityView
+
 class PositionControllerApplicationView():
     '''
     Main Application GUI which houses the individual controller GUIs.
@@ -27,6 +29,7 @@ class PositionControllerApplicationView():
                                                     axis_1_label='X axis', 
                                                     axis_2_label='Y axis',
                                                     axis_3_label='Z axis')
+        self.cavity_view = CavityView(root_frame=frame)
 
 
         # ===============================================================================
