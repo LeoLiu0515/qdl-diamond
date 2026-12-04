@@ -11,32 +11,32 @@ from tkinter import ttk, font as tkfont
 APP_TITLE = 'QDL Cavity Navigator'
 
 # Calm neutral greys and ONE soft blue. State is shown by brightness and that one blue, not by a
-# rainbow: saved = blue tint, selected = solid blue, guessed = plain text. Only errors get a warm colour.
-BG = '#141414'         # the window (and, on purpose, every panel: there are no cards)
+# rainbow: saved = deep blue, selected = bright blue, guessed = plain text. Only errors get a warm colour.
+BG = '#0A0A0A'         # the window (and, on purpose, every panel: there are no cards)
 CARD = BG
-RAISED = '#333333'     # buttons and boxes you can use
-HOVER = '#424242'
-LINE = '#4A4A4A'       # the outline of the boxes you type in
+RAISED = '#3C3C3C'     # buttons and boxes you can use
+HOVER = '#505050'
+LINE = '#6E6E6E'       # the outline of the boxes you type in (3.9:1)
 FIELD = RAISED
-EDGE = '#B4B4B4'
-TEXT = '#F7F7F7'       # 17.2:1 on the window
-MUTED = '#B4B4B4'      # 8.9:1 on the window
-ACCENT = '#8FBAF2'     # the one colour: the main button, what is selected, you are here
-ACCENT_HOVER = '#A9CCF8'
-ACCENT_PRESSED = '#74A3E0'
-ACCENT_TEXT = '#8FBAF2'   # the accent as text on the window (9.2:1)
-ON_ACCENT = '#08101C'     # text on the accent colour (9.5:1)
-OK = '#C4DBFA'         # saved: a light blue, as text (7.3:1 on its fill)
-SAVED_FILL = '#2B4163'    # a saved cavity or set: a blue tint of the grey
-SAVED_HOVER = '#365280'
-OFF_PILL = '#4A4A4A'      # a cavity that is not the target, in the setup pictures
+EDGE = '#C0C0C0'
+TEXT = '#FFFFFF'       # 19.8:1 on the window
+MUTED = '#C0C0C0'      # 10.9:1 on the window
+ACCENT = '#5CABFF'     # the one colour: the main button, what is selected, you are here
+ACCENT_HOVER = '#80BEFF'
+ACCENT_PRESSED = '#3D94F0'
+ACCENT_TEXT = '#5CABFF'   # the accent as text on the window (8.2:1)
+ON_ACCENT = '#000000'     # text on the accent colour (8.7:1)
+OK = '#FFFFFF'         # saved: white text on a deep blue (8.3:1)
+SAVED_FILL = '#1F4E8C'    # a saved cavity or set: a blue tint of the grey
+SAVED_HOVER = '#2A62AD'
+OFF_PILL = '#5A5A5A'      # a cavity that is not the target, in the setup pictures
 WARN = TEXT            # guessed: plain text (the word "guess" says it)
 ERROR = '#FF9A92'      # could not do it (the only warm colour)
 # the map of the sample
-MAP_SET_FILL = '#1C1C1C'
-MAP_SET_LINE = '#505050'
-MAP_DOT = '#9A9A9A'
-MAP_DOT_ROUGH = '#5E5E5E'
+MAP_SET_FILL = '#161616'
+MAP_SET_LINE = '#6E6E6E'
+MAP_DOT = '#B8B8B8'
+MAP_DOT_ROUGH = '#777777'
 MAP_SAVED = '#FFFFFF'     # saved cavities are the brightest dots
 
 FONTS = {}             # kept here so Tk does not throw the fonts away
@@ -83,7 +83,7 @@ def apply_style(root: tk.Misc) -> None:
     s.configure('Quiet.TButton', background=BG, foreground=ACCENT_TEXT, padding=(10, 6), focuscolor=BG, **flat)
     s.map('Quiet.TButton', background=[('active', RAISED)], bordercolor=[('active', RAISED)],
           lightcolor=[('active', RAISED)], darkcolor=[('active', RAISED)])
-    # Buttons of the sets grid: small tiles; saved ones are tinted blue, the shown one is solid blue
+    # Buttons of the sets grid: small tiles; saved ones are deep blue, the shown one is bright blue
     s.configure('Cell.TButton', padding=(0, 6), anchor='center')
     s.configure('CellSaved.TButton', padding=(0, 6), anchor='center', background=SAVED_FILL, foreground=OK,
                 bordercolor=SAVED_FILL, lightcolor=SAVED_FILL, darkcolor=SAVED_FILL)
