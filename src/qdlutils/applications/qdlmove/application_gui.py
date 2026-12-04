@@ -37,13 +37,13 @@ class PositionControllerApplicationView():
                                                   title='Micros',
                                                   axis_1_label='X',
                                                   axis_2_label='Y',
-                                                  key_hint='Keys   ← → ↑ ↓')
+                                                  key_hint='Arrow keys')
         self.piezos_view = ThreeAxisApplicationView(root_frame=right,
                                                     title='Piezos',
                                                     axis_1_label='X',
                                                     axis_2_label='Y',
                                                     axis_3_label='Z',
-                                                    key_hint='Keys   ← → ↑ ↓  + −')
+                                                    key_hint='Arrow keys, + −')
 
         # ===============================================================================
         # No edits below here!
@@ -79,7 +79,9 @@ class ReadoutLabel(ttk.Label):
 
 class AxisPanelView():
     '''
-    One panel with a row per axis:   name | Now | Set to [Set] | Step
+    One group of axes, one row per axis:   name | Now | Go to [Set] | Step
+
+    The heading row is also the column heading: "Micros   Now   Go to   Step".
 
     For axis number n (1, 2, 3 ...) the widgets are called
         axis_n_readout_entry : where the axis is now (plain text, not a box)
@@ -89,33 +91,31 @@ class AxisPanelView():
     '''
 
     def __init__(self, root_frame: tk.Frame, title: str, axis_labels: list, key_hint: str):
-        self.base_frame = make_card(root_frame, title)
+        self.base_frame = make_card(root_frame, '')
 
-        # Column titles
-        for column, text in enumerate(['', 'Now', 'Go to', '', 'Step']):
-            # "Now" sits over the right-aligned numbers; the other headings start at their box
+        ttk.Label(self.base_frame, text=title, style='Section.TLabel').grid(row=0, column=0, sticky='w', pady=[0, 6])
+        for column, text in ((1, 'Now'), (2, 'Go to'), (4, 'Step')):
             ttk.Label(self.base_frame, text=text, style='Muted.TLabel').grid(
-                row=0, column=column, sticky='e' if text == 'Now' else 'w', padx=4, pady=[0, 2])
+                row=0, column=column, sticky='e' if text == 'Now' else 'w', padx=6, pady=[0, 6])
 
         for number, label in enumerate(axis_labels, start=1):
-            row = number
             ttk.Label(self.base_frame, text=label, style='Axis.TLabel', width=3).grid(
-                row=row, column=0, sticky='w', padx=4, pady=3)
+                row=number, column=0, sticky='w', pady=4)
 
             readout = ReadoutLabel(self.base_frame)
             readout.insert(0, 0)
-            readout.grid(row=row, column=1, padx=4, pady=3)
+            readout.grid(row=number, column=1, padx=[6, 18], pady=4)
 
             set_entry = ttk.Entry(self.base_frame, width=10, justify='right')
             set_entry.insert(0, 0)
-            set_entry.grid(row=row, column=2, padx=4, pady=3)
+            set_entry.grid(row=number, column=2, padx=6, pady=4)
 
-            set_button = ttk.Button(self.base_frame, text='Set', width=6)
-            set_button.grid(row=row, column=3, padx=4, pady=3)
+            set_button = ttk.Button(self.base_frame, text='Set', style='Quiet.TButton', width=4)
+            set_button.grid(row=number, column=3, padx=[0, 10], pady=4)
 
-            step_entry = ttk.Entry(self.base_frame, width=8, justify='right')
+            step_entry = ttk.Entry(self.base_frame, width=6, justify='right')
             step_entry.insert(0, 0)
-            step_entry.grid(row=row, column=4, padx=4, pady=3)
+            step_entry.grid(row=number, column=4, padx=6, pady=4)
 
             # The controllers in main.py look the widgets up by these names
             setattr(self, f'axis_{number}_readout_entry', readout)
@@ -123,12 +123,11 @@ class AxisPanelView():
             setattr(self, f'axis_{number}_set_button', set_button)
             setattr(self, f'axis_{number}_step_entry', step_entry)
 
-        # Arrow-key stepping switch and a reminder of the keys
-        last_row = len(axis_labels) + 1
+        # Arrow-key stepping switch
         self.stepping_active = tk.IntVar()
         self.stepping_laser_toggle = ttk.Checkbutton(self.base_frame, variable=self.stepping_active,
-                                                     text=key_hint or 'Keys')
-        self.stepping_laser_toggle.grid(row=last_row, column=0, columnspan=5, sticky='w', padx=4, pady=[8, 0])
+                                                     text=key_hint or 'Arrow keys')
+        self.stepping_laser_toggle.grid(row=len(axis_labels) + 1, column=0, columnspan=5, sticky='w', pady=[10, 0])
 
 
 class TwoAxisApplicationView(AxisPanelView):

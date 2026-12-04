@@ -5,17 +5,19 @@ States: 'normal' (grey), 'saved' (green), 'selected' (blue).
 """
 import tkinter as tk
 
-from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, FONTS, LINE, TEXT
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, FONTS, HOVER, MUTED, OK, ON_ACCENT, RAISED, TEXT)
 
-WIDTH, HEIGHT = 54, 20
-FILL = {'normal': '#343B46', 'saved': '#2F6B4F', 'selected': ACCENT}
-HOVER = {'normal': '#414A58', 'saved': '#3A8662', 'selected': '#7AB6FF'}
+WIDTH, HEIGHT = 58, 22
+FILL = {'normal': RAISED, 'saved': '#1F3D2D', 'selected': ACCENT}
+HOVER_FILL = {'normal': HOVER, 'saved': '#27503A', 'selected': '#3D9BFF'}
+INK = {'normal': TEXT, 'saved': OK, 'selected': ON_ACCENT}
+DOT = {'normal': MUTED, 'saved': OK, 'selected': ON_ACCENT}
 
 
 class CapsuleButton(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, text: str, command):
-        super().__init__(parent, width=WIDTH, height=HEIGHT, bg=CARD, highlightthickness=0, cursor='hand2')
+        super().__init__(parent, width=WIDTH, height=HEIGHT, bg=BG, highlightthickness=0, cursor='hand2')
         self.text = text
         self.command = command
         self.state = 'normal'
@@ -38,11 +40,9 @@ class CapsuleButton(tk.Canvas):
 
     def draw(self):
         self.delete('all')
-        fill = (HOVER if self.hover else FILL)[self.state]
+        fill = (HOVER_FILL if self.hover else FILL)[self.state]
         middle = HEIGHT / 2
-        # the capsule: a thick line with round ends, drawn twice (outline, then fill)
-        self.create_line(HEIGHT / 2, middle, WIDTH - HEIGHT / 2, middle, width=HEIGHT - 2, capstyle='round', fill=LINE)
-        self.create_line(HEIGHT / 2, middle, WIDTH - HEIGHT / 2, middle, width=HEIGHT - 4, capstyle='round', fill=fill)
-        dark = self.state == 'selected'
-        self.create_oval(6, middle - 3, 12, middle + 3, fill=BG if dark else TEXT, outline='')   # light-in dot
-        self.create_text(WIDTH / 2 + 5, middle, text=self.text, font=FONTS['small'], fill=BG if dark else TEXT)
+        # the capsule: a thick line with round ends
+        self.create_line(HEIGHT / 2, middle, WIDTH - HEIGHT / 2, middle, width=HEIGHT - 2, capstyle='round', fill=fill)
+        self.create_oval(7, middle - 2.5, 12, middle + 2.5, fill=DOT[self.state], outline='')      # light-in dot
+        self.create_text(WIDTH / 2 + 5, middle, text=self.text, font=FONTS['small'], fill=INK[self.state])

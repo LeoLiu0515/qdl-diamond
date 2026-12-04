@@ -10,7 +10,8 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import ACCENT, BG, CARD, FONTS, LINE, MUTED, OK, make_card
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, OK, ON_ACCENT, RAISED,
+                                                 make_card)
 
 CELL = 22          # size of one set square in the pictures (pixels)
 PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
@@ -29,6 +30,55 @@ def make_steps(cavity_map):
     if cavity_map.row_letters()[-1] != row:
         steps.append((first_set, cavity_map.row_letters()[-1], column, 'inside'))
     return steps
+
+
+TILE, TILE_GAP = 30, 6           # the tiles of the set map (pixels)
+
+
+def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):
+    points = [x1 + radius, y1, x2 - radius, y1, x2, y1, x2, y1 + radius, x2, y2 - radius, x2, y2,
+              x2 - radius, y2, x1 + radius, y2, x1, y2, x1, y2 - radius, x1, y1 + radius, x1, y1]
+    return canvas.create_polygon(points, smooth=True, **options)
+
+
+class TileMap(tk.Canvas):
+    """A grid of tiles. Click a tile to switch it on (blue) or off. `vars` holds one 0/1 per tile."""
+
+    def __init__(self, parent: tk.Misc, rows: int, columns: int, on: set):
+        super().__init__(parent, width=columns * (TILE + TILE_GAP) - TILE_GAP, height=rows * (TILE + TILE_GAP) - TILE_GAP,
+                         bg=BG, highlightthickness=0, cursor='hand2')
+        self.vars = {(r, c): tk.IntVar(value=int((r, c) in on)) for r in range(rows) for c in range(columns)}
+        self.hover = None
+        self.bind('<Button-1>', self.click)
+        self.bind('<Motion>', self.move)
+        self.bind('<Leave>', lambda event: self.set_hover(None))
+        self.draw()
+
+    def tile_at(self, event):
+        c, r = event.x // (TILE + TILE_GAP), event.y // (TILE + TILE_GAP)
+        inside = event.x % (TILE + TILE_GAP) < TILE and event.y % (TILE + TILE_GAP) < TILE
+        return (r, c) if inside and (r, c) in self.vars else None
+
+    def click(self, event):
+        tile = self.tile_at(event)
+        if tile is not None:
+            self.vars[tile].set(1 - self.vars[tile].get())
+            self.draw()
+
+    def move(self, event):
+        self.set_hover(self.tile_at(event))
+
+    def set_hover(self, tile):
+        if tile != self.hover:
+            self.hover = tile
+            self.draw()
+
+    def draw(self):
+        self.delete('all')
+        for (r, c), var in self.vars.items():
+            x, y = c * (TILE + TILE_GAP), r * (TILE + TILE_GAP)
+            fill = ACCENT if var.get() else (HOVER if (r, c) == self.hover else RAISED)
+            rounded_rectangle(self, x, y, x + TILE, y + TILE, 8, fill=fill)
 
 
 class CalibrationWizard():
@@ -79,15 +129,10 @@ class CalibrationWizard():
     def show_table_page(self):
         self.clear()
         self.text('Tick your sets', big=True)
-        table = ttk.Frame(self.card, style='Card.TFrame')
-        table.pack(side=tk.TOP, anchor='w', pady=[4, 8])
         existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
-        self.ticks = {}
-        for row in range(MAX_ROWS):
-            for column in range(MAX_COLUMNS):
-                var = tk.IntVar(value=int((row, column) in existing))
-                ttk.Checkbutton(table, variable=var).grid(row=row, column=column)
-                self.ticks[(row, column)] = var
+        self.tile_map = TileMap(self.card, MAX_ROWS, MAX_COLUMNS, existing)
+        self.tile_map.pack(side=tk.TOP, anchor='w', pady=[8, 14])
+        self.ticks = self.tile_map.vars
         self.table_message = ttk.Label(self.card, text='', style='Status.TLabel')
         self.table_message.pack(side=tk.TOP, anchor='w')
         buttons = [('Close', self.close, tk.RIGHT)] if self.map.configured else []
@@ -142,11 +187,10 @@ class CalibrationWizard():
 
         for name, (r, c) in positions.items():
             x, y = c * CELL + 2, r * CELL + 2
-            colour = ACCENT if name == target_set else (OK if self.map.set_has_saved(name) else CARD)
-            canvas.create_rectangle(x, y, x + CELL - 3, y + CELL - 3, fill=colour,
-                                    outline=LINE if colour == CARD else colour)
+            colour = ACCENT if name == target_set else ('#1F3D2D' if self.map.set_has_saved(name) else RAISED)
+            rounded_rectangle(canvas, x, y, x + CELL - 3, y + CELL - 3, 5, fill=colour)
             canvas.create_text(x + (CELL - 3) / 2, y + (CELL - 3) / 2, text=name, font=('TkDefaultFont', 8),
-                               fill=BG if name == target_set else MUTED)
+                               fill=ON_ACCENT if name == target_set else MUTED)
 
         canvas.create_text(left_width + gap / 2, 14, text='>', fill=MUTED, font=('TkDefaultFont', 16))
         for x_index, row in enumerate(letters):            # letters = vertical lines, left to right
@@ -156,7 +200,7 @@ class CalibrationWizard():
                 item = canvas.create_line(x + PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
                                           x + PILL_WIDTH - PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
                                           width=PILL_HEIGHT if is_target else PILL_HEIGHT - 4, capstyle='round',
-                                          fill=ACCENT if is_target else '#454E5C')
+                                          fill=ACCENT if is_target else '#3A404A')
                 canvas.tag_bind(item, '<Button-1>', lambda event, row=row, column=column: self.pick(row, column))
 
     def pick(self, row: str, column: int):

@@ -52,9 +52,9 @@ class CavityView():
 
         bottom = ttk.Frame(self.base_frame, style='Card.TFrame')
         bottom.pack(side=tk.TOP, fill=tk.X, pady=[12, 0])
-        self.save_button = ttk.Button(bottom, text='Save here')
+        self.save_button = ttk.Button(bottom, text='Save here', style='Accent.TButton')
         self.save_button.pack(side=tk.LEFT)
-        self.calibrate_button = ttk.Button(bottom, text='Calibrate...', style='Accent.TButton')
+        self.calibrate_button = ttk.Button(bottom, text='Calibrate', style='Quiet.TButton')
         self.calibrate_button.pack(side=tk.LEFT, padx=8)
         self.status = ttk.Label(self.base_frame, text='', style='Status.TLabel', wraplength=300, justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
