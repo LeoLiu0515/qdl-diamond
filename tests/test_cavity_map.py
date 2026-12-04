@@ -80,20 +80,36 @@ def test_guess_with_uneven_set_spacing_is_close():
 
 def test_saved_wins_and_file_roundtrip():
     m = new_map()
-    m.set_sample(1, 1, 1, 3)                          # a tiny sample: one set, one row, three columns
+    m.set_sample(1, 1, {'A': [1, 2, 3]})              # a tiny sample: one set, one row, three columns
     m.save_point('11', 'A', 2, 1, 2, 3)
     m2 = CavityMap(m.path)
-    assert m2.sample['cavity_columns'] == 3
+    assert m2.columns() == [1, 2, 3]
     assert m2.lookup('11', 'A', 2)[:4] == (1.0, 2.0, 3.0, 'saved')
 
 
 def test_one_row_sample_needs_only_two_points():
     m = new_map()
-    m.set_sample(1, 1, 1, 12)                         # one set, one row of 12
+    m.set_sample(1, 1, {'A': list(range(1, 13))})     # one set, one row of 12
     m.save_point('11', 'A', 1, 100, 200)
     m.save_point('11', 'A', 12, 320, 210)
     x, y, _, kind, _ = m.lookup('11', 'A', 7)
     assert kind == 'guessed' and abs(x - 220) < 1e-9 and abs(y - (200 + 60 / 11)) < 1e-9   # column 7 is 6 of 11 steps along
+
+
+def test_ticked_shape_like_the_lab_sample():
+    # row A has columns 1-5, row B has columns 2-5 (no cavity at B1)
+    m = new_map()
+    m.set_sample(5, 2, {'A': [1, 2, 3, 4, 5], 'B': [2, 3, 4, 5]})
+    assert m.row_letters() == ['A', 'B'] and m.columns() == [1, 2, 3, 4, 5]
+    assert m.exists('A', 1) and not m.exists('B', 1) and m.exists('B', 5)
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    assert make_steps(m) == [('11', 'A', 1, 'set'), ('51', 'A', 1, 'set'), ('52', 'A', 1, 'set'),
+                             ('11', 'A', 5, 'inside'), ('11', 'B', 2, 'inside')]
+    for key in [('11', 'A', 1), ('51', 'A', 1), ('52', 'A', 1), ('11', 'A', 5), ('11', 'B', 2)]:
+        save_true(m, *key)
+    x, y, _, kind, _ = m.lookup('42', 'B', 4)
+    tx, ty = true_position('42', 'B', 4)
+    assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
 
 
 if __name__ == '__main__':

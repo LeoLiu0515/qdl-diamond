@@ -25,7 +25,11 @@ How a position is worked out:
 import numpy as np
 import yaml
 
-DEFAULT_SAMPLE = {'set_rows': 5, 'set_columns': 2, 'cavity_rows': 4, 'cavity_columns': 12}
+# Before you set anything up: 5 x 2 sets, and every cell of a 4 x 12 set has a cavity.
+# 'cavities' lists, for each row letter, the column numbers where a cavity really exists.
+MAX_ROWS, MAX_COLUMNS = 4, 12
+DEFAULT_SAMPLE = {'set_rows': 5, 'set_columns': 2,
+                  'cavities': {chr(ord('A') + r): list(range(1, MAX_COLUMNS + 1)) for r in range(MAX_ROWS)}}
 
 
 def display_name(set_name: str, row: str, column: int) -> str:
@@ -46,6 +50,7 @@ class CavityMap:
     def __init__(self, path: str):
         self.path = path
         self.sample = dict(DEFAULT_SAMPLE)
+        self.configured = False   # True once the shape of a set was chosen (and saved in the file)
         self.points = {}      # (set name, row letter, column) -> {'x': .., 'y': .., 'z': .. or None}
         self.load()
 
@@ -58,7 +63,9 @@ class CavityMap:
                 data = yaml.safe_load(f) or {}
         except FileNotFoundError:
             return
-        self.sample.update(data.get('sample') or {})
+        saved = data.get('sample') or {}
+        self.configured = 'cavities' in saved
+        self.sample.update({k: v for k, v in saved.items() if k in ('set_rows', 'set_columns', 'cavities')})
         for p in data.get('points') or []:
             key = (str(p['set']), str(p['row']).upper(), int(p['col']))
             self.points[key] = {'x': float(p['x']), 'y': float(p['y']),
@@ -70,9 +77,11 @@ class CavityMap:
             yaml.safe_dump({'sample': self.sample, 'points': records}, f,
                            sort_keys=False, default_flow_style=None)
 
-    def set_sample(self, set_rows: int, set_columns: int, cavity_rows: int, cavity_columns: int) -> None:
+    def set_sample(self, set_rows: int, set_columns: int, cavities: dict) -> None:
+        """cavities: {row letter: [column numbers that have a cavity]}, same for every set."""
         self.sample = {'set_rows': set_rows, 'set_columns': set_columns,
-                       'cavity_rows': cavity_rows, 'cavity_columns': cavity_columns}
+                       'cavities': {row: sorted(columns) for row, columns in cavities.items() if columns}}
+        self.configured = True
         self.save()
 
     # ---------- the names that exist ----------
@@ -81,10 +90,16 @@ class CavityMap:
                 for j in range(1, self.sample['set_columns'] + 1)]
 
     def row_letters(self):
-        return [chr(ord('A') + i) for i in range(self.sample['cavity_rows'])]
+        """A, B, ... down to the last row that has a cavity."""
+        last = max(row_number(row) for row in self.sample['cavities'])
+        return [chr(ord('A') + i) for i in range(last + 1)]
 
     def columns(self):
-        return list(range(1, self.sample['cavity_columns'] + 1))
+        """1, 2, ... up to the last column that has a cavity."""
+        return list(range(1, max(max(cols) for cols in self.sample['cavities'].values()) + 1))
+
+    def exists(self, row: str, column: int) -> bool:
+        return column in self.sample['cavities'].get(row, [])
 
     # ---------- saving a position ----------
     def is_saved(self, set_name: str, row: str, column: int) -> bool:
@@ -110,7 +125,7 @@ class CavityMap:
         s = self.sample
         used = [0]
         for index, size in ((1, s['set_rows']), (2, s['set_columns']),
-                            (3, s['cavity_columns']), (4, s['cavity_rows'])):
+                            (3, len(self.columns())), (4, len(self.row_letters()))):
             if size > 1:
                 used.append(index)
         return used

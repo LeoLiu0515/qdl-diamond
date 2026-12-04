@@ -1,6 +1,6 @@
 """A guided tour that collects the few saved positions needed to work out all the others.
 
-Page 1 asks what the sample looks like (how many sets, how many cavities in a set).
+Page 1 asks what the sample looks like (how many sets, and a table to tick which cavities a set has).
 Then it asks you to find 3 sets (the first, the last in the first column and the last of all),
 and then 2 more cavities inside the first set (far along its row, far down its column).
 For every page: move the stage there yourself (Micros / Piezos in the main window), centre on
@@ -9,23 +9,26 @@ the signal, and press Save position.
 import tkinter as tk
 from tkinter import ttk
 
-from qdlutils.applications.qdlmove.cavity_map import display_name
+from qdlutils.applications.qdlmove.cavity_map import MAX_COLUMNS, MAX_ROWS, row_number
 from qdlutils.applications.qdlmove.style import BG, make_card
 
 
 def make_steps(cavity_map):
     """The list of (set, row, column, what-it-is) to visit."""
     s = cavity_map.sample
-    rows, columns = cavity_map.row_letters(), s['cavity_columns']
     first = '11'
     corners = [first, f"{s['set_rows']}1", f"{s['set_rows']}{s['set_columns']}"]
-    set_steps = [(name, 'A', 1, 'set') for i, name in enumerate(corners) if name not in corners[:i]]
-    inside = []
-    if columns > 1:
-        inside.append((first, 'A', columns, 'inside'))
-    if len(rows) > 1:
-        inside.append((first, rows[-1], 1, 'inside'))
-    return set_steps + inside
+    steps = [(name, 'A', 1, 'set') for i, name in enumerate(corners) if name not in corners[:i]]
+    # Two more cavities inside the first set: as far along row A as possible,
+    # and as far down as possible (the left-most cavity of the last row).
+    cavities = s['cavities']
+    far_right = max(cavities['A'])
+    if far_right > 1:
+        steps.append((first, 'A', far_right, 'inside'))
+    last_row = max(cavities, key=row_number)
+    if last_row != 'A':
+        steps.append((first, last_row, min(cavities[last_row]), 'inside'))
+    return steps
 
 
 class CalibrationWizard(tk.Toplevel):
@@ -54,31 +57,53 @@ class CalibrationWizard(tk.Toplevel):
     def show_sample_page(self):
         self.clear()
         self.text('What does the sample look like?')
-        self.text('Count the sets, and the cavities inside one set. If some cells do not exist '
-                  'it is fine to leave them: you know which ones to click.', muted=True)
         s = self.map.sample
+
         form = ttk.Frame(self.card, style='Card.TFrame')
-        form.pack(side=tk.TOP, anchor='w', pady=[0, 12])
-        self.boxes = {}
-        for r, (key, label, maximum) in enumerate([
-                ('set_rows', 'Sets down (e.g. 5)', 9), ('set_columns', 'Sets across (e.g. 2)', 9),
-                ('cavity_rows', 'Rows in a set (A, B, C, ...)', 8), ('cavity_columns', 'Columns in a set', 24)]):
+        form.pack(side=tk.TOP, anchor='w', pady=[0, 10])
+        self.set_boxes = {}
+        for r, (key, label) in enumerate([('set_rows', 'Sets down (e.g. 5)'), ('set_columns', 'Sets across (e.g. 2)')]):
             ttk.Label(form, text=label).grid(row=r, column=0, sticky='w', pady=2)
-            box = ttk.Spinbox(form, from_=1, to=maximum, width=4)
+            box = ttk.Spinbox(form, from_=1, to=9, width=4)
             box.set(s[key])
             box.grid(row=r, column=1, padx=10, pady=2)
-            self.boxes[key] = (box, maximum)
+            self.set_boxes[key] = box
+
+        self.text('Tick the cavities one set has. The first one (A1) is the top-left and always exists.',
+                  pady=(6, 4))
+        table = ttk.Frame(self.card, style='Card.TFrame')
+        table.pack(side=tk.TOP, anchor='w', pady=[0, 12])
+        self.ticks = {}
+        for column in range(1, MAX_COLUMNS + 1):
+            ttk.Label(table, text=str(column), style='Muted.TLabel', anchor='center').grid(row=0, column=column)
+        for r in range(MAX_ROWS):
+            row = chr(ord('A') + r)
+            ttk.Label(table, text=row, style='Axis.TLabel').grid(row=r + 1, column=0, padx=[0, 6])
+            for column in range(1, MAX_COLUMNS + 1):
+                # Start from what was saved before; on a fresh sample only A1 is ticked.
+                ticked = (row == 'A' and column == 1) or (self.map.configured and self.map.exists(row, column))
+                var = tk.IntVar(value=int(ticked))
+                box = ttk.Checkbutton(table, variable=var)
+                if row == 'A' and column == 1:
+                    box.state(['disabled'])
+                box.grid(row=r + 1, column=column)
+                self.ticks[(row, column)] = var
+
         ttk.Button(self.card, text='Next', style='Accent.TButton', command=self.after_sample_page).pack(
             side=tk.TOP, anchor='e')
 
     def after_sample_page(self):
-        values = {}
-        for key, (box, maximum) in self.boxes.items():
+        sets = {}
+        for key, box in self.set_boxes.items():
             try:
-                values[key] = max(1, min(maximum, int(box.get())))
+                sets[key] = max(1, min(9, int(box.get())))
             except ValueError:
-                values[key] = self.map.sample[key]
-        self.map.set_sample(**values)
+                sets[key] = self.map.sample[key]
+        cavities = {}
+        for (row, column), var in self.ticks.items():
+            if var.get() or (row, column) == ('A', 1):
+                cavities.setdefault(row, []).append(column)
+        self.map.set_sample(sets['set_rows'], sets['set_columns'], cavities)
         self.control.redraw()
         self.steps = make_steps(self.map)
         self.step_index = 0
@@ -123,8 +148,7 @@ class CalibrationWizard(tk.Toplevel):
     def save_step(self):
         try:
             set_name, row, column = self.set_pick.get(), self.row_pick.get().upper(), int(self.column_pick.get())
-            if set_name not in self.map.set_names() or row not in self.map.row_letters() \
-                    or column not in self.map.columns():
+            if set_name not in self.map.set_names() or not self.map.exists(row, column):
                 raise ValueError
         except ValueError:
             self.message.config(text='That cavity is not in the sample. Pick set, row and column from the lists.')

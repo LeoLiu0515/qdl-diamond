@@ -60,8 +60,8 @@ class CavityView():
             buttons[name] = button
         return buttons
 
-    def draw_cavities(self, rows: list, columns: list, on_click):
-        """One button per cavity of the shown set. Returns {(row letter, column): button}."""
+    def draw_cavities(self, rows: list, columns: list, exists, on_click):
+        """One button per cavity that exists (exists(row, column) tells). Returns {(row letter, column): button}."""
         for widget in self.grid_frame.winfo_children():
             widget.destroy()
         buttons = {}
@@ -71,6 +71,8 @@ class CavityView():
         for r, row in enumerate(rows, start=1):
             ttk.Label(self.grid_frame, text=row, style='Axis.TLabel').grid(row=r, column=0, padx=[0, 8])
             for column in columns:
+                if not exists(row, column):
+                    continue                      # no cavity here: leave the cell empty
                 button = ttk.Button(self.grid_frame, text=str(column), style='Cell.TButton', width=3,
                                     command=lambda row=row, column=column: on_click(row, column))
                 button.grid(row=r, column=column, padx=1, pady=1)
@@ -105,7 +107,7 @@ class CavityControl():
         self.set_buttons = self.gui.draw_sets(self.map.set_names(), self.map.sample['set_columns'],
                                               self.click_set)
         self.gui.set_label.config(text=f'Cavities of set {self.set_name}')
-        self.cavity_buttons = self.gui.draw_cavities(self.map.row_letters(), self.map.columns(), self.click)
+        self.cavity_buttons = self.gui.draw_cavities(self.map.row_letters(), self.map.columns(), self.map.exists, self.click)
         self.colour_buttons()
 
     def colour_buttons(self):
