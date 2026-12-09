@@ -1,8 +1,9 @@
 """A live map of the sample, like a navigation view.
 
-It draws every set (an outline) and every cavity (a small capsule) where the stage would have to be to
-see it, and a blue marker for where the stage is right now. Move the stage, and the marker moves.
-Bright dots are cavities whose position you saved; grey dots are worked out by the program.
+It draws every cavity (a small capsule) where the stage would have to be to see it, grouped by set
+with the set's name above, and a white marker for where the stage is right now. Move the stage, and the
+marker moves; the set you are in lights up. Blue dots are cavities whose position you saved; grey dots
+are worked out by the program.
 
 Before the setup is done the map shows a rough picture of the sample; it becomes exact as you save
 positions. Up on the map is up in the stage coordinates (y gets bigger upwards), the same way the sets are numbered on the sample.
@@ -14,11 +15,14 @@ import numpy as np
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import ROUGH_STEPS, display_name, row_number, set_indices
-from qdlutils.applications.qdlmove.style import (BG, ERROR, TEXT, MAP_DOT, MAP_DOT_ROUGH, MAP_MARKER, MAP_SAVED, MAP_SET_FILL,
-                                                 MAP_SET_LINE, MUTED, make_card, rounded_rectangle)
+from qdlutils.applications.qdlmove.style import (BG, ERROR, TEXT, MAP_DOT, MAP_DOT_HERE, MAP_DOT_ROUGH, MAP_MARKER,
+                                                 MAP_SAVED, MUTED, make_card)
 
 WIDTH, HEIGHT, MARGIN = 250, 500, 12
 NEAR_UM = 40.0            # "near 11A03" is only shown when the stage is this close to a cavity
+IN_SET_UM = 60.0          # the set lights up when the stage is this close to one of its cavities
+SET_FONT = ('TkDefaultFont', 10)
+SET_FONT_HERE = ('TkDefaultFont', 10, 'bold')
 
 
 class SampleMap:
@@ -30,8 +34,8 @@ class SampleMap:
         self.canvas.pack(side=tk.TOP)
         self.where = ttk.Label(self.card, text='', style='Section.TLabel')
         self.where.pack(side=tk.TOP, anchor='w', pady=[8, 0])
-        self.coordinates = ttk.Label(self.card, text='', style='Muted.TLabel')
-        self.coordinates.pack(side=tk.TOP, anchor='w')
+        self.details = ttk.Label(self.card, text='', style='Muted.TLabel', justify='left')   # hint + coordinates
+        self.details.pack(side=tk.TOP, anchor='w', pady=[2, 0])
         self.positions = {}               # (set, row, column) -> (x, y)
         self.screen = None                # function: stage (x, y) -> canvas (x, y)
         self.rough = True                 # True until the setup has found the real layout
@@ -118,23 +122,38 @@ class SampleMap:
         thickness = max(2, round(0.5 * number_px))
         half = max(2, round((0.72 * letter_px - thickness) / 2))       # the round ends add `thickness` to the length
 
-        # the sets: a soft rounded block around the cavities, its name above it
+        # The sets are told apart by the space between them (no boxes: on the real sample the sets
+        # are so close that a box and a name would not both fit). Each name sits in the gap above its set.
+        self.set_of = {}                                   # set name -> its label item on the canvas
         for set_name in cavity_map.set_names():
-            corners = [self.screen(*self.positions[(set_name, row, column)]) for row, column in
-                       [(rows[0], columns[0]), (rows[-1], columns[0]), (rows[-1], columns[-1]), (rows[0], columns[-1])]]
-            left = round(min(x for x, _ in corners) - half - 4)
-            right = round(max(x for x, _ in corners) + half + 4)
-            top_edge = round(min(y for _, y in corners) - number_px - 2)
-            bottom = round(max(y for _, y in corners) + number_px + 2)
-            rounded_rectangle(canvas, left, top_edge, right, bottom, 6, fill=MAP_SET_FILL, outline=MAP_SET_LINE)
-            canvas.create_text((left + right) / 2, top_edge - 3, text=set_name, anchor='s', fill=MUTED,
-                               font=('TkDefaultFont', 9))
+            tops = [self.screen(*self.positions[(set_name, row, columns[0])]) for row in rows]
+            x_middle = round(sum(x for x, _ in tops) / len(tops))
+            y_top = round(min(y for _, y in tops) - thickness / 2 - 1)
+            self.set_of[set_name] = canvas.create_text(x_middle, y_top, text=set_name, anchor='s', fill=MUTED,
+                                                       font=SET_FONT, tags=('label',))
 
         # the cavities (bright blue = saved, grey = worked out, darker while it is only a rough picture)
         for key, (x, y) in self.positions.items():
             sx, sy = (round(v) for v in self.screen(x, y))
-            colour = MAP_SAVED if kinds[key] == 'saved' else (MAP_DOT if kinds[key] == 'guessed' else MAP_DOT_ROUGH)
-            canvas.create_line(sx - half, sy, sx + half, sy, width=thickness, capstyle='round', fill=colour)
+            kind = kinds[key]
+            colour = MAP_SAVED if kind == 'saved' else (MAP_DOT if kind == 'guessed' else MAP_DOT_ROUGH)
+            canvas.create_line(sx - half, sy, sx + half, sy, width=thickness, capstyle='round', fill=colour,
+                               tags=(f'set_{key[0]}', 'saved' if kind == 'saved' else 'dot'))
+        self.dot_colour = MAP_DOT if not self.rough else MAP_DOT_ROUGH
+        self.current_set = None
+
+    def light_up(self, set_name):
+        """Make the set the stage is in stand out: brighter cavities and a white name."""
+        if set_name == self.current_set:
+            return
+        canvas = self.canvas
+        if self.current_set is not None:
+            canvas.itemconfig(f'set_{self.current_set}&&dot', fill=self.dot_colour)
+            canvas.itemconfig(self.set_of[self.current_set], fill=MUTED, font=SET_FONT)
+        if set_name is not None:
+            canvas.itemconfig(f'set_{set_name}&&dot', fill=MAP_DOT_HERE)
+            canvas.itemconfig(self.set_of[set_name], fill=TEXT, font=SET_FONT_HERE)
+        self.current_set = set_name
 
     # ---------- you are here (every moment) ----------
     def tick(self):
@@ -161,7 +180,7 @@ class SampleMap:
         except (AttributeError, TypeError, ValueError):
             return                                          # the axes have not been set yet
         rough = ' (rough)' if self.rough else ''
-        self.coordinates.config(text=f'x {x:.1f}    y {y:.1f}{rough}')
+        coordinates = f'x {x:.1f}    y {y:.1f}{rough}'
         sx, sy = self.screen(x, y)
         edge = 12                                           # keep the whole marker inside the map
         off_map = not (edge <= sx <= WIDTH - edge and edge <= sy <= HEIGHT - edge)
@@ -175,10 +194,14 @@ class SampleMap:
         nearest = min(self.positions, key=lambda key: math.hypot(self.positions[key][0] - x,
                                                                   self.positions[key][1] - y))
         distance = math.hypot(self.positions[nearest][0] - x, self.positions[nearest][1] - y)
+        self.light_up(nearest[0] if distance <= IN_SET_UM and not off_map else None)
         if self.problem:
             self.where.config(text='Check saved positions', foreground=ERROR)
-        elif off_map:
-            self.where.config(text='Off the map', foreground=TEXT)
+            self.details.config(text=coordinates)
+        elif distance <= NEAR_UM and not off_map:
+            self.where.config(text=display_name(*nearest), foreground=TEXT)
+            self.details.config(text=coordinates)
         else:
-            self.where.config(text=display_name(*nearest) if distance <= NEAR_UM else 'Between cavities',
-                              foreground=TEXT)
+            # not at a cavity: say which one is closest and how far, so you know where to head
+            self.where.config(text='Off the map' if off_map else 'Between cavities', foreground=TEXT)
+            self.details.config(text=f'Nearest {display_name(*nearest)}, {distance:.0f} \u00b5m away\n{coordinates}')

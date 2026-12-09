@@ -8,6 +8,7 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_panel import CavityView
 from qdlutils.applications.qdlmove.style import apply_style, make_card
+from qdlutils.applications.qdlmove.switch import Switch
 
 
 DEFAULT_STEP_UM = 10          # how far one arrow-key press moves each axis, until you type another number
@@ -100,13 +101,14 @@ class AxisPanelView():
     '''
 
     def __init__(self, root_frame: tk.Frame, title: str, axis_labels: list, key_hint: str):
-        self.base_frame = make_card(root_frame, '')
+        self.base_frame = make_card(root_frame, '', expand=False)
 
         ttk.Label(self.base_frame, text=title, style='Section.TLabel').grid(
             row=0, column=0, columnspan=5, sticky='w', pady=[0, 8])
-        for column, text in ((1, 'Now'), (2, 'Go to'), (4, 'Step')):
+        # Each heading sits right above the right edge of the numbers under it (numbers are right-aligned)
+        for column, text, padx in ((1, 'Now', [0, 20]), (2, 'Go to', [6, 10]), (4, 'Step', [6, 10])):
             ttk.Label(self.base_frame, text=text, style='Muted.TLabel').grid(
-                row=1, column=column, sticky='e' if text == 'Now' else 'w', padx=6, pady=[0, 2])
+                row=1, column=column, sticky='e', padx=padx, pady=[0, 2])
 
         for number, label in enumerate(axis_labels, start=2):
             ttk.Label(self.base_frame, text=label, style='Axis.TLabel').grid(
@@ -121,7 +123,7 @@ class AxisPanelView():
             set_entry.grid(row=number, column=2, padx=6, pady=3)
 
             set_button = ttk.Button(self.base_frame, text='Set', style='Quiet.TButton', width=4)
-            set_button.grid(row=number, column=3, padx=[0, 10], pady=3)
+            set_button.grid(row=number, column=3, padx=[0, 6], pady=3)
 
             step_entry = ttk.Entry(self.base_frame, width=6, justify='right')
             step_entry.insert(0, DEFAULT_STEP_UM)
@@ -134,11 +136,11 @@ class AxisPanelView():
             setattr(self, f'axis_{axis}_set_button', set_button)
             setattr(self, f'axis_{axis}_step_entry', step_entry)
 
-        # Arrow-key stepping switch
+        # Arrow-key stepping switch (an on/off switch; main.py uses it like a tick box)
         self.stepping_active = tk.IntVar()
-        self.stepping_laser_toggle = ttk.Checkbutton(self.base_frame, variable=self.stepping_active,
-                                                     text=key_hint or 'Arrow keys')
-        self.stepping_laser_toggle.grid(row=len(axis_labels) + 2, column=0, columnspan=5, sticky='w', pady=[10, 0])
+        self.stepping_laser_toggle = Switch(self.base_frame, variable=self.stepping_active,
+                                            text=key_hint or 'Arrow keys')
+        self.stepping_laser_toggle.grid(row=len(axis_labels) + 2, column=0, columnspan=5, sticky='w', pady=[12, 0])
 
 
 class TwoAxisApplicationView(AxisPanelView):

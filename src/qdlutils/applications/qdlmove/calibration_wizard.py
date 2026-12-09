@@ -255,7 +255,7 @@ class CalibrationWizard():
         n_set_rows = max(r for r, _ in positions.values()) + 1
         n_set_columns = max(c for _, c in positions.values()) + 1
         letters, numbers = self.map.row_letters(), self.map.columns()
-        left_width, gap = n_set_columns * CELL + 2, 40
+        left_width, gap = n_set_columns * CELL + 2, 28
         canvas.config(width=left_width + gap + len(letters) * PILL_PITCH_X + 2,
                       height=max(n_set_rows * CELL, len(numbers) * PILL_PITCH_Y) + 8)
 
@@ -266,7 +266,6 @@ class CalibrationWizard():
             canvas.create_text(x + (CELL - 3) / 2, y + (CELL - 3) / 2, text=name, font=('TkDefaultFont', 8),
                                fill=ON_ACCENT if name == target_set else MUTED)
 
-        canvas.create_text(left_width + gap / 2, 14, text='>', fill=MUTED, font=('TkDefaultFont', 16))
         for x_index, row in enumerate(letters):            # letters = vertical lines, left to right
             for y_index, column in enumerate(numbers):     # numbers count down each line
                 x, y = left_width + gap + x_index * PILL_PITCH_X + 2, y_index * PILL_PITCH_Y + 4

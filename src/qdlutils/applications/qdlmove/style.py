@@ -24,7 +24,8 @@ MUTED = '#C0C0C0'      # 10.9:1 on the window
 ACCENT = '#1F6FEB'     # the one colour (a deep blue, not a pastel): the main button, what is selected, you are here
 ACCENT_HOVER = '#388BFD'
 ACCENT_PRESSED = '#1658B8'
-ACCENT_TEXT = '#FFFFFF'   # quiet buttons are plain white text (19.8:1)
+ACCENT_TEXT = '#4C9AFF'   # quiet buttons (Set, Calibrate) are blue text, like a link (6.6:1)
+QUIET_HOVER = '#1A1A1A'   # behind a quiet button while the mouse is on it
 ON_ACCENT = '#FFFFFF'     # text on the accent colour (4.6:1)
 OK = '#FFFFFF'         # saved: white text on a deep blue (8.3:1)
 SAVED_FILL = '#123463'    # a saved cavity or set: a blue tint of the grey
@@ -36,6 +37,7 @@ ERROR = '#FF9A92'      # could not do it (the only warm colour)
 MAP_SET_FILL = '#161616'
 MAP_SET_LINE = '#444444'
 MAP_DOT = '#707070'
+MAP_DOT_HERE = '#BDBDBD'    # the cavities of the set the stage is in
 MAP_DOT_ROUGH = '#484848'
 MAP_SAVED = '#2F81F7'     # saved cavities on the map (the marker is white, so they never look alike)
 MAP_MARKER = '#FFFFFF'     # saved cavities are the brightest dots
@@ -84,8 +86,9 @@ def apply_style(root: tk.Misc) -> None:
           bordercolor=[('active', ACCENT_HOVER)], lightcolor=[('active', ACCENT_HOVER)],
           darkcolor=[('active', ACCENT_HOVER)], foreground=[('disabled', MUTED)])
     s.configure('Quiet.TButton', background=BG, foreground=ACCENT_TEXT, padding=(10, 6), focuscolor=BG, **flat)
-    s.map('Quiet.TButton', background=[('active', RAISED)], bordercolor=[('active', RAISED)],
-          lightcolor=[('active', RAISED)], darkcolor=[('active', RAISED)])
+    s.map('Quiet.TButton', background=[('active', QUIET_HOVER)], bordercolor=[('active', QUIET_HOVER)],
+          lightcolor=[('active', QUIET_HOVER)], darkcolor=[('active', QUIET_HOVER)],
+          foreground=[('active', ON_ACCENT)])
     # Buttons of the sets grid: small tiles; saved ones are deep blue, the shown one is bright blue
     s.configure('Cell.TButton', padding=(0, 6), anchor='center')
     s.configure('CellSaved.TButton', padding=(0, 6), anchor='center', background=SAVED_FILL, foreground=OK,
@@ -119,10 +122,11 @@ def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):
     return canvas.create_polygon(points, smooth=True, **options)
 
 
-def make_card(parent: tk.Misc, title: str) -> ttk.Frame:
-    """A titled group. Returns the inner frame; put your widgets in it. (No box is drawn.)"""
+def make_card(parent: tk.Misc, title: str, expand: bool = True) -> ttk.Frame:
+    """A titled group. Returns the inner frame; put your widgets in it. (No box is drawn.)
+    expand=False keeps it only as tall as its contents (no empty space below it)."""
     outer = ttk.Frame(parent, style='Window.TFrame')
-    outer.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 24])
+    outer.pack(side=tk.TOP, fill=tk.BOTH if expand else tk.X, expand=expand, pady=[0, 28])
     if title:
         ttk.Label(outer, text=title, style='Section.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 8])
     card = ttk.Frame(outer, style='Card.TFrame')
