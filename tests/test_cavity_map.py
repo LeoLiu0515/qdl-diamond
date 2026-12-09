@@ -165,6 +165,20 @@ def test_sets_in_one_line_need_only_two_anchor_sets():
     assert kind == 'guessed' and abs(x - tx) < 1e-6 and abs(y - ty) < 1e-6
 
 
+def test_a_position_saved_in_the_wrong_place_is_noticed():
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    for s_, r_, c_, _ in make_steps(m):
+        save_true(m, s_, r_, c_)
+    assert m.fit_problem() is None and m.model_vectors() is not None            # good positions: fine
+    m.save_point('11', 'A', 1, 11399.0, 9948.0, 0.0)                              # saved before moving the stage
+    assert m.fit_problem() is not None
+    assert m.model_vectors() is None                                              # no drawing from it
+    x, y, z, kind, message = m.lookup('42', 'C', 5)
+    assert kind is None and 'regular grid' in message                              # and no guessing from it
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

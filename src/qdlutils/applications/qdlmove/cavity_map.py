@@ -22,6 +22,8 @@ How a position is worked out:
   4. The diamond surface is tilted, so the focus (z) changes with position.
      With 3 or more saved z values we fit a plane  z = z0 + a*x + b*y.
 """
+import math
+
 import numpy as np
 import yaml
 
@@ -29,6 +31,7 @@ import yaml
 MAX_ROWS, MAX_COLUMNS = 8, 8
 # Before you set anything up: the sets of the lab sample (5 down on the left, 4 on the right),
 # and 4 rows x 12 columns of cavities in every set (cells that do not exist are just never clicked).
+MAX_SKEW_DEG = 12      # lines of a grid may be this far from a right angle before the positions look wrong
 DEFAULT_SAMPLE = {'sets': ['11', '21', '31', '41', '51', '22', '32', '42', '52'],
                   'cavity_rows': 4, 'cavity_columns': 12}
 
@@ -194,10 +197,8 @@ class CavityMap:
     def _model(self, coef, key):
         return self._features(key)[self._used()] @ coef
 
-    def model_vectors(self):
-        """The fitted formula as five stage vectors (each an (x, y) pair):
-        origin (set 11, first column, row A), step to the set below, step to the set across,
-        step to the next number, step to the next letter. None if there is no fit yet."""
+    def _fit_vectors(self):
+        """The fit as five stage vectors, with no check at all. None if there is no fit."""
         coef = self.fit()
         if coef is None:
             return None
@@ -205,6 +206,37 @@ class CavityMap:
         for row, feature in zip(coef, self._used()):
             vectors[feature] = row
         return tuple(vectors[feature] for feature in range(5))
+
+    def fit_problem(self):
+        """None if the saved positions look like a real, regular sample. Otherwise a short message.
+
+        The sample is a rigid grid: the step between neighbouring sets down and across should be at
+        a right angle, and so should the step between cavities along a line and across lines. Five
+        positions fit exactly whatever they are, so a position saved in the wrong place (for example
+        before moving the stage) cannot be noticed by the fit; it shows up as a grid that is not square.
+        """
+        vectors = self._fit_vectors()
+        if vectors is None:
+            return None
+        _, set_down, set_across, number_step, letter_step = vectors
+        for first, second in ((set_down, set_across), (number_step, letter_step)):
+            lengths = np.linalg.norm(first) * np.linalg.norm(second)
+            if lengths < 1e-9:
+                continue                      # only one of the two directions exists on this sample
+            angle = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(first, second)) / lengths))))
+            if abs(angle - 90.0) > MAX_SKEW_DEG:
+                return ('The saved positions do not form a regular grid. '
+                        'One of them is probably in the wrong place: check them or run Calibrate again.')
+        return None
+
+    def model_vectors(self):
+        """The fitted formula as five stage vectors (each an (x, y) pair):
+        origin (set 11, first column, row A), step to the set below, step to the set across,
+        step to the next number, step to the next letter. None if there is no fit yet,
+        or if the saved positions do not look right (see fit_problem)."""
+        if self.fit_problem() is not None:
+            return None
+        return self._fit_vectors()
 
     # ---------- guessing z from the tilted surface ----------
     def guess_z(self, x: float, y: float):
@@ -243,6 +275,9 @@ class CavityMap:
             p = self.points[key]
             return p['x'], p['y'], p['z'], 'saved', f'{name} saved'
 
+        problem = self.fit_problem()
+        if problem is not None:
+            return None, None, None, None, problem              # never guess from positions that look wrong
         coef = self.fit()
         if coef is None:
             return None, None, None, None, f'{name}: not saved. Move there, then Save here.'

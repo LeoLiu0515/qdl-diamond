@@ -183,7 +183,12 @@ class CavityControl():
         self.colour_buttons()
         self.redraw_map()
         message = f'{display_name(set_name, row, column)} saved'
-        self.say(message, OK)
+        problem = self.map.fit_problem()
+        if problem:
+            message = problem                    # a position that is probably in the wrong place
+            self.say(message, ERROR)
+        else:
+            self.say(message, OK)
         return message
 
     def save_here(self):

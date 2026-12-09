@@ -305,7 +305,9 @@ class CalibrationWizard():
     def show_done_page(self):
         self.clear()
         self.text('Done', big=True, pady=(0, 6))
-        if self.map.fit() is None:
+        if self.map.fit_problem():
+            self.text(self.map.fit_problem(), muted=True)
+        elif self.map.fit() is None:
             self.text('Some steps were skipped. Run Calibrate again.', muted=True)
         else:
             self.text('Click a cavity to go there.', muted=True)

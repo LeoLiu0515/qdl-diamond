@@ -14,7 +14,7 @@ import numpy as np
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import ROUGH_STEPS, display_name, row_number, set_indices
-from qdlutils.applications.qdlmove.style import (BG, MAP_DOT, MAP_DOT_ROUGH, MAP_MARKER, MAP_SAVED, MAP_SET_FILL,
+from qdlutils.applications.qdlmove.style import (BG, ERROR, TEXT, MAP_DOT, MAP_DOT_ROUGH, MAP_MARKER, MAP_SAVED, MAP_SET_FILL,
                                                  MAP_SET_LINE, MUTED, make_card, rounded_rectangle)
 
 WIDTH, HEIGHT, MARGIN = 250, 500, 12
@@ -35,6 +35,7 @@ class SampleMap:
         self.positions = {}               # (set, row, column) -> (x, y)
         self.screen = None                # function: stage (x, y) -> canvas (x, y)
         self.rough = True                 # True until the setup has found the real layout
+        self.problem = None               # a message when the saved positions look wrong
         self.redraw()
         self.tick()
 
@@ -44,6 +45,7 @@ class SampleMap:
         canvas = self.canvas
         canvas.delete('all')
         rows, columns = cavity_map.row_letters(), cavity_map.columns()
+        self.problem = cavity_map.fit_problem()          # saved positions that cannot be right
 
         # The straight-line formula for the whole sample: once the setup found enough positions it
         # is the fitted one; before that it is a rough picture, fixed on the first saved cavity
@@ -160,7 +162,10 @@ class SampleMap:
         nearest = min(self.positions, key=lambda key: math.hypot(self.positions[key][0] - x,
                                                                   self.positions[key][1] - y))
         distance = math.hypot(self.positions[nearest][0] - x, self.positions[nearest][1] - y)
-        if off_map:
-            self.where.config(text='Off the map')
+        if self.problem:
+            self.where.config(text='Check saved positions', foreground=ERROR)
+        elif off_map:
+            self.where.config(text='Off the map', foreground=TEXT)
         else:
-            self.where.config(text=display_name(*nearest) if distance <= NEAR_UM else 'Between cavities')
+            self.where.config(text=display_name(*nearest) if distance <= NEAR_UM else 'Between cavities',
+                              foreground=TEXT)
