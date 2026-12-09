@@ -107,6 +107,7 @@ class CavityControl():
         self.map = CavityMap(CAVITY_FILE)
         self.set_name = None          # the set shown now
         self.selected = None          # (row, column) of the selected cavity in the shown set
+        self.last_message = ''        # what the last save said
         self.set_buttons = {}
         self.cavity_buttons = {}
         logger.info(f'Cavity positions are kept in {CAVITY_FILE} (in the folder you started from).')
@@ -176,20 +177,28 @@ class CavityControl():
                 positioners['PiezoZ'].last_write_value)
 
     # ---------- buttons ----------
-    def save_cavity(self, set_name: str, row: str, column: int) -> str:
-        """Save the position the stage is at now as this cavity. Returns a message."""
+    def save_cavity(self, set_name: str, row: str, column: int) -> bool:
+        """Save the position the stage is at now as this cavity. Returns False (and saves nothing)
+        if the stage is exactly where another saved cavity is: it was not moved. The message is in
+        `self.last_message`."""
         x, y, z = self.current_position()
+        other = self.map.same_place_as(set_name, row, column, x, y)
+        if other is not None:
+            self.last_message = (f'That is the same position as {other}. '
+                                 f'Move the stage to {display_name(set_name, row, column)} first.')
+            self.say(self.last_message, ERROR)
+            return False
         self.map.save_point(set_name, row, column, x, y, z)
         self.colour_buttons()
         self.redraw_map()
-        message = f'{display_name(set_name, row, column)} saved'
         problem = self.map.fit_problem()
         if problem:
-            message = problem                    # a position that is probably in the wrong place
-            self.say(message, ERROR)
+            self.last_message = problem          # a position that is probably in the wrong place
+            self.say(problem, ERROR)
         else:
-            self.say(message, OK)
-        return message
+            self.last_message = f'{display_name(set_name, row, column)} saved'
+            self.say(self.last_message, OK)
+        return True
 
     def save_here(self):
         if self.selected is None:

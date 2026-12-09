@@ -179,6 +179,20 @@ def test_a_position_saved_in_the_wrong_place_is_noticed():
     assert kind is None and 'regular grid' in message                              # and no guessing from it
 
 
+def test_saving_without_moving_the_stage_is_noticed():
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    m.save_point('11', 'A', 1, 11399.0, 9948.0, 0.0)
+    assert m.same_place_as('11', 'A', 12, 11399.0, 9948.0) == '11A01'           # same place, another cavity
+    assert m.same_place_as('11', 'A', 1, 11399.0, 9948.0) is None               # re-saving the same cavity is fine
+    assert m.same_place_as('11', 'A', 12, 11712.0, 9368.0) is None
+    # four positions that are the same place (the stage never moved): not a usable grid
+    for key in [('11', 'A', 12), ('22', 'A', 1), ('51', 'A', 1)]:
+        m.save_point(*key, 11399.0, 9948.0, 0.0)
+    m.save_point('11', 'D', 1, 11968.0, 9709.0, 0.0)
+    assert m.fit_problem() is not None and m.model_vectors() is None
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

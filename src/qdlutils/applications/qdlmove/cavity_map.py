@@ -31,6 +31,7 @@ import yaml
 MAX_ROWS, MAX_COLUMNS = 8, 8
 # Before you set anything up: the sets of the lab sample (5 down on the left, 4 on the right),
 # and 4 rows x 12 columns of cavities in every set (cells that do not exist are just never clicked).
+MIN_STEP_UM = 5        # a step between neighbours shorter than this means several saved positions are the same place
 MAX_SKEW_DEG = 12      # lines of a grid may be this far from a right angle before the positions look wrong
 DEFAULT_SAMPLE = {'sets': ['11', '21', '31', '41', '51', '22', '32', '42', '52'],
                   'cavity_rows': 4, 'cavity_columns': 12}
@@ -162,6 +163,14 @@ class CavityMap:
     def set_has_saved(self, set_name: str) -> bool:
         return any(key[0] == set_name for key in self.points)
 
+    def same_place_as(self, set_name: str, row: str, column: int, x: float, y: float, tolerance: float = 2.0):
+        """The name of ANOTHER saved cavity at this position (within `tolerance` um), or None.
+        Two cavities are never in the same place, so this means the stage was not moved."""
+        for key, p in self.points.items():
+            if key != (set_name, row, column) and math.hypot(p['x'] - x, p['y'] - y) <= tolerance:
+                return display_name(*key)
+        return None
+
     def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None) -> None:
         self.points[(set_name, row, column)] = {'x': float(x), 'y': float(y),
                                                 'z': None if z is None else float(z)}
@@ -219,6 +228,11 @@ class CavityMap:
         if vectors is None:
             return None
         _, set_down, set_across, number_step, letter_step = vectors
+        used = self._used()
+        for feature, step in ((1, set_down), (2, set_across), (3, number_step), (4, letter_step)):
+            if feature in used and np.linalg.norm(step) < MIN_STEP_UM:
+                return ('Some saved positions are the same place. Move the stage to each cavity '
+                        'before saving it, or run Calibrate again.')
         for first, second in ((set_down, set_across), (number_step, letter_step)):
             lengths = np.linalg.norm(first) * np.linalg.norm(second)
             if lengths < 1e-9:

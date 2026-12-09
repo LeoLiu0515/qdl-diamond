@@ -10,7 +10,7 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, OFF_PILL, ON_ACCENT, RAISED,
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, ERROR, OFF_PILL, ON_ACCENT, RAISED,
                                                  SAVED_FILL, make_card, rounded_rectangle)
 
 CELL = 22          # size of one set square in the pictures (pixels)
@@ -237,6 +237,9 @@ class CalibrationWizard():
         for number, line in enumerate(['Move to the blue cavity.', 'Centre on the signal.', 'Save.'], start=1):
             self.text(f'{number}   {line}', pady=(0, 2))
         self.text("Can't find it? Click another one.", muted=True, pady=(6, 0))
+        self.step_message = ttk.Label(self.card, text='', style='Status.TLabel', foreground=ERROR,
+                                      wraplength=330, justify='left')
+        self.step_message.pack(side=tk.TOP, anchor='w', pady=[6, 0])
 
         dots = '  '.join('●' if i == self.step_index else '○' for i in range(len(self.steps)))
         self.footer([('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)],
@@ -279,7 +282,9 @@ class CalibrationWizard():
         self.draw_picture()
 
     def save_step(self):
-        self.control.save_cavity(*self.target)
+        if not self.control.save_cavity(*self.target):
+            self.step_message.config(text=self.control.last_message)       # not saved: stay on this page
+            return
         self.next_step()
 
     def next_step(self):
