@@ -222,6 +222,13 @@ class CavityControl():
         self.say(message + z_note, OK if kind == 'saved' and not z_note else WARN)
         self.parent.root.focus_set()
 
+    def go_to_cavity(self, set_name: str, row: str, column: int):
+        """Clicked on the map: show that set in the panel and go to the cavity, exactly as if its
+        button had been clicked (same checks, same messages)."""
+        if set_name != self.set_name:
+            self.redraw(set_name)
+        self.click(row, column)
+
     def in_range(self, positioner_name: str, value: float) -> bool:
         """Would this axis accept this position? (Checked before anything moves, so a position that is
         out of range cannot leave the stage half way: X moved but Y refused.)"""

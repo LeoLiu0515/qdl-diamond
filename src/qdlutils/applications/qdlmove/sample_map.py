@@ -16,7 +16,7 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import ROUGH_STEPS, display_name, row_number, set_indices
 from qdlutils.applications.qdlmove.style import (BG, ERROR, TEXT, MAP_DOT, MAP_DOT_HERE, MAP_DOT_ROUGH, MAP_MARKER,
-                                                 MAP_SAVED, MUTED, make_card)
+                                                 MAP_SAVED, MAP_SET_LINE, MUTED, make_card, rounded_rectangle)
 
 WIDTH, HEIGHT, MARGIN = 250, 500, 12
 NEAR_UM = 40.0            # "near 11A03" is only shown when the stage is this close to a cavity
@@ -41,6 +41,10 @@ class SampleMap:
         self.rough = True                 # True until the setup has found the real layout
         self.problem = None               # a message when the saved positions look wrong
         self.canvas.bind('<Destroy>', self.stop)
+        self.canvas.bind('<Motion>', self.mouse_move)
+        self.canvas.bind('<Leave>', lambda event: self.show_hover(None))
+        self.canvas.bind('<Button-1>', self.mouse_click)
+        self.hovered = None
         self.redraw()
         self.tick()
 
@@ -132,6 +136,11 @@ class SampleMap:
             self.set_of[set_name] = canvas.create_text(x_middle, y_top, text=set_name, anchor='s', fill=MUTED,
                                                        font=SET_FONT, tags=('label',))
 
+        # where each cavity is on screen, so a click can find it
+        self.on_screen = {key: tuple(round(v) for v in self.screen(*xy)) for key, xy in self.positions.items()}
+        self.hit = (half + thickness / 2 + 2, max(number_px / 2, thickness / 2 + 2))
+        self.hovered = None
+
         # the cavities (bright blue = saved, grey = worked out, darker while it is only a rough picture)
         for key, (x, y) in self.positions.items():
             sx, sy = (round(v) for v in self.screen(x, y))
@@ -154,6 +163,56 @@ class SampleMap:
             canvas.itemconfig(f'set_{set_name}&&dot', fill=MAP_DOT_HERE)
             canvas.itemconfig(self.set_of[set_name], fill=TEXT, font=SET_FONT_HERE)
         self.current_set = set_name
+
+    # ---------- click a cavity on the map to go there ----------
+    def clickable(self) -> bool:
+        """Not while the setup is open (the cavity panel is hidden then) or the saved positions look wrong."""
+        return self.control.gui.outer.winfo_ismapped() and not self.problem and not self.rough
+
+    def cavity_at(self, x: float, y: float):
+        if not self.clickable():
+            return None
+        reach_x, reach_y = self.hit
+        for key, (sx, sy) in self.on_screen.items():
+            if abs(x - sx) <= reach_x and abs(y - sy) <= reach_y:
+                return key
+        return None
+
+    def mouse_move(self, event):
+        self.show_hover(self.cavity_at(event.x, event.y))
+
+    def show_hover(self, key):
+        """A ring around the cavity under the mouse, with its name."""
+        if key == self.hovered:
+            return
+        self.hovered = key
+        canvas = self.canvas
+        canvas.delete('hover')
+        canvas.config(cursor='hand2' if key else '')
+        if key is None:
+            return
+        sx, sy = self.on_screen[key]
+        reach_x, reach_y = self.hit
+        canvas.create_rectangle(sx - reach_x, sy - reach_y, sx + reach_x, sy + reach_y, outline=TEXT, width=1,
+                                tags='hover')
+        name = canvas.create_text(sx, sy - reach_y - 4, text=display_name(*key), anchor='s', fill=TEXT,
+                                  font=SET_FONT_HERE, tags='hover')
+        x1, y1, x2, y2 = canvas.bbox(name)
+        if y1 < 0:                                          # no room above (top row): put the name below
+            canvas.coords(name, sx, sy + reach_y + 4)
+            canvas.itemconfig(name, anchor='n')
+            x1, y1, x2, y2 = canvas.bbox(name)
+        shift = max(6 - x1, min(0, WIDTH - 6 - x2))         # keep the name inside the map, left and right
+        canvas.move(name, shift, 0)
+        x1, y1, x2, y2 = canvas.bbox(name)
+        back = rounded_rectangle(canvas, x1 - 5, y1 - 1, x2 + 5, y2 + 1, 4, fill=BG, outline=MAP_SET_LINE,
+                                 tags='hover')
+        canvas.tag_raise(name, back)
+
+    def mouse_click(self, event):
+        key = self.cavity_at(event.x, event.y)
+        if key is not None:
+            self.control.go_to_cavity(*key)
 
     # ---------- you are here (every moment) ----------
     def tick(self):
@@ -190,6 +249,7 @@ class SampleMap:
         self.canvas.create_oval(sx - 10, sy - 10, sx + 10, sy + 10, outline=MAP_MARKER, width=2, dash=dash, tags='marker')
         self.canvas.create_oval(sx - 5, sy - 5, sx + 5, sy + 5, fill=BG, outline='', tags='marker')
         self.canvas.create_oval(sx - 3.5, sy - 3.5, sx + 3.5, sy + 3.5, fill=MAP_MARKER, outline='', tags='marker')
+        self.canvas.tag_raise('hover')                      # the name under the mouse stays on top
 
         nearest = min(self.positions, key=lambda key: math.hypot(self.positions[key][0] - x,
                                                                   self.positions[key][1] - y))
