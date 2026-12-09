@@ -222,14 +222,31 @@ class CavityControl():
         self.say(message + z_note, OK if kind == 'saved' and not z_note else WARN)
         self.parent.root.focus_set()
 
+    def in_range(self, positioner_name: str, value: float) -> bool:
+        """Would this axis accept this position? (Checked before anything moves, so a position that is
+        out of range cannot leave the stage half way: X moved but Y refused.)"""
+        positioner = self.parent.positioners[positioner_name]
+        if hasattr(positioner, 'is_valid_position'):                  # the micrometers
+            return bool(positioner.is_valid_position(value))
+        if hasattr(positioner, 'validate_value') and hasattr(positioner, '_microns_to_volts'):   # the piezos
+            try:
+                positioner.validate_value(positioner._microns_to_volts(value))
+            except ValueError:
+                return False
+        return True
+
     def move_stage(self, x: float, y: float, z: float = None) -> str:
         """Move the micros to (x, y) and the piezo z to z, through the normal Go to boxes, so the
         window readouts update as usual. z is only moved if it is a small step (safety).
         Returns a short note if z was left alone."""
+        if not (self.in_range('MicroX', x) and self.in_range('MicroY', y)):
+            return f'  Not moved: x {x:.0f}, y {y:.0f} is outside the range of the micros.'
         self.set_entry_and_move(self.parent.micros_application, 1, x)
         self.set_entry_and_move(self.parent.micros_application, 2, y)
         if z is None:
             return ''
+        if not self.in_range('PiezoZ', z):
+            return f'  z {z:.1f} is outside the piezo range: z not moved.'
         jump = abs(z - self.current_position()[2])
         if jump > MAX_Z_JUMP_UM:
             return f' z NOT moved (would jump {jump:.1f} um, limit {MAX_Z_JUMP_UM:.0f}).'

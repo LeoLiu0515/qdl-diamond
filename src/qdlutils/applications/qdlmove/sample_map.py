@@ -137,8 +137,11 @@ class SampleMap:
 
     # ---------- you are here (every moment) ----------
     def tick(self):
-        self.update_marker()
-        self.canvas.after(150, self.tick)
+        try:
+            self.update_marker()
+            self.canvas.after(150, self.tick)
+        except tk.TclError:
+            pass                                          # the window was closed: stop updating
 
     def update_marker(self):
         self.canvas.delete('marker')

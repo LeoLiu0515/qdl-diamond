@@ -25,15 +25,21 @@ class MovementController:
             logger.warning('Movement controller busy')
             return None
         self.busy = True
-        # Move the axis specified by the axis_controller_name
-        self.positioners[axis_controller_name].go_to_position(position)
-        self.busy = False
+        try:
+            # Move the axis specified by the axis_controller_name
+            self.positioners[axis_controller_name].go_to_position(position)
+        finally:
+            # Also when the move fails (for example a position out of range raises an error):
+            # otherwise "busy" would stay on and every later move would be refused.
+            self.busy = False
 
     def step_axis(self, axis_controller_name: str, dx: float):
         if self.busy:
             logger.warning('Movement controller busy')
             return None
         self.busy = True
-        # Step the axis specified by the axis_controller_name
-        self.positioners[axis_controller_name].step_position(dx)
-        self.busy = False
+        try:
+            # Step the axis specified by the axis_controller_name
+            self.positioners[axis_controller_name].step_position(dx)
+        finally:
+            self.busy = False
