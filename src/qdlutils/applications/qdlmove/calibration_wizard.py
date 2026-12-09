@@ -6,6 +6,7 @@ Then the program picks by itself which cavities to use as reference points (the 
 farthest apart) and shows one page per position. The cavity to find is marked on the map; the
 map and the stage controls stay in the window the whole time.
 """
+import os
 import tkinter as tk
 from tkinter import ttk
 
@@ -221,6 +222,10 @@ class CalibrationWizard():
 
     def after_size_page(self):
         self.map.set_cavity_size(*self.size)
+        # Start from nothing: positions saved before (another time the sample was on the stage) would be
+        # mixed up with the new ones. They are kept in a copy of the file, in case they are wanted back.
+        backup = self.map.start_over()
+        self.note = f'Old positions were put aside in {os.path.basename(backup)}.' if backup else ''
         self.control.redraw()
         self.steps = make_steps(self.map)
         self.step_index = 0

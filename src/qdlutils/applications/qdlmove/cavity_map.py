@@ -23,6 +23,9 @@ How a position is worked out:
      With 3 or more saved z values we fit a plane  z = z0 + a*x + b*y.
 """
 import math
+import os
+import shutil
+from datetime import datetime
 
 import numpy as np
 import yaml
@@ -170,6 +173,19 @@ class CavityMap:
             if key != (set_name, row, column) and math.hypot(p['x'] - x, p['y'] - y) <= tolerance:
                 return display_name(*key)
         return None
+
+    def start_over(self):
+        """Forget the saved positions (the setup is run again, usually because the sample was put back
+        on the stage, so the old positions are no longer right). The old file is copied first, next to
+        it, with the date and time in its name. Returns that file's name, or None if nothing was saved."""
+        if not self.points:
+            return None
+        base, extension = os.path.splitext(self.path)
+        backup = f'{base}.before-{datetime.now():%Y%m%d-%H%M%S}{extension}'
+        shutil.copyfile(self.path, backup)
+        self.points = {}
+        self.save()
+        return backup
 
     def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None) -> None:
         self.points[(set_name, row, column)] = {'x': float(x), 'y': float(y),

@@ -206,6 +206,18 @@ def test_a_set_size_that_would_make_sets_overlap_is_noticed():
     assert m.model_vectors() is None         # the map does not draw sets on top of each other
 
 
+def test_running_the_setup_again_starts_from_nothing_and_keeps_a_copy():
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    for key in CALIBRATION:
+        save_true(m, *key)
+    backup = m.start_over()
+    assert m.points == {} and m.fit() is None                   # nothing old left to mix with the new positions
+    assert CavityMap(m.path).points == {}                        # also in the file
+    assert len(CavityMap(backup).points) == len(CALIBRATION)     # the old positions are in the copy
+    assert m.start_over() is None                                # nothing saved: no copy
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
