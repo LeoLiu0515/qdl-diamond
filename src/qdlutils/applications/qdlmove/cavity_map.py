@@ -21,6 +21,11 @@ How a position is worked out:
      saved cavity differed from the formula.
   4. The diamond surface is tilted, so the focus (z) changes with position.
      With 3 or more saved z values we fit a plane  z = z0 + a*x + b*y.
+  5. The SAME sample on another day: it sits somewhere else on the stage, turned by another angle,
+     but the sample itself has not changed. So the five numbers of the last good fit are kept (the
+     "layout", in cavities.yaml), and only the turn and the shift are found again: from 2 saved
+     cavities (1 cavity gives the shift only, keeping last time's angle). Positions that do not
+     match the layout (closer or farther apart than they should be) are reported.
 """
 import math
 import os
@@ -36,6 +41,10 @@ MAX_ROWS, MAX_COLUMNS = 8, 8
 # and 4 rows x 12 columns of cavities in every set (cells that do not exist are just never clicked).
 MIN_STEP_UM = 5        # a step between neighbours shorter than this means several saved positions are the same place
 MAX_SKEW_DEG = 12      # lines of a grid may be this far from a right angle before the positions look wrong
+LAYOUT_KEYS = ('origin', 'set_down', 'set_across', 'number', 'letter')
+MATCH_UM = 10.0          # same sample: saved positions may be off the layout by this much ...
+MATCH_FRACTION = 0.005   # ... plus this fraction of their distance apart (the sample does not change size)
+MIN_SPAN_UM = 50.0       # two positions closer than this cannot tell the angle
 DEFAULT_SAMPLE = {'sets': ['11', '21', '31', '41', '51', '22', '32', '42', '52'],
                   'cavity_rows': 4, 'cavity_columns': 12}
 
@@ -80,12 +89,14 @@ class CavityMap:
         self.sample = dict(DEFAULT_SAMPLE)
         self.configured = False   # True once the shape of a set was chosen (and saved in the file)
         self.points = {}      # (set name, row letter, column) -> {'x': .., 'y': .., 'z': .. or None}
+        self.layout = None    # the five vectors of the last good fit (LAYOUT_KEYS), to set up the same sample again
         self.load()
 
     # ---------- the file ----------
     def load(self) -> None:
         self.sample = dict(DEFAULT_SAMPLE)
         self.points = {}
+        self.layout = None
         try:
             with open(self.path, 'r') as f:
                 data = yaml.safe_load(f) or {}
@@ -99,12 +110,25 @@ class CavityMap:
             key = (str(p['set']), str(p['row']).upper(), int(p['col']))
             self.points[key] = {'x': float(p['x']), 'y': float(p['y']),
                                 'z': None if p.get('z') is None else float(p['z'])}
+        layout = data.get('layout')
+        if layout and all(k in layout for k in LAYOUT_KEYS):
+            self.layout = {k: [float(v) for v in layout[k]] for k in LAYOUT_KEYS}
+        self.remember_layout()                     # files from before the layout was kept: work it out
 
     def save(self) -> None:
+        self.remember_layout()
         records = [{'set': s, 'row': r, 'col': c, **v} for (s, r, c), v in sorted(self.points.items())]
+        data = {'sample': self.sample, 'points': records}
+        if self.layout:
+            data['layout'] = self.layout
         with open(self.path, 'w') as f:
-            yaml.safe_dump({'sample': self.sample, 'points': records}, f,
-                           sort_keys=False, default_flow_style=None)
+            yaml.safe_dump(data, f, sort_keys=False, default_flow_style=None)
+
+    def remember_layout(self) -> None:
+        """Keep the five vectors of the full fit, if there is one and it looks right."""
+        vectors = self._fit_vectors()
+        if vectors is not None and self._grid_problem(vectors) is None:
+            self.layout = {k: [float(x) for x in v] for k, v in zip(LAYOUT_KEYS, vectors)}
 
     def set_sample(self, sets: list) -> None:
         """Remember which sets exist (a list of names like '11')."""
@@ -174,16 +198,19 @@ class CavityMap:
                 return display_name(*key)
         return None
 
-    def start_over(self):
+    def start_over(self, keep_layout: bool = False):
         """Forget the saved positions (the setup is run again, usually because the sample was put back
-        on the stage, so the old positions are no longer right). The old file is copied first, next to
-        it, with the date and time in its name. Returns that file's name, or None if nothing was saved."""
-        if not self.points:
-            return None
-        base, extension = os.path.splitext(self.path)
-        backup = f'{base}.before-{datetime.now():%Y%m%d-%H%M%S}{extension}'
-        shutil.copyfile(self.path, backup)
+        on the stage, so the old positions are no longer right). keep_layout=True: it is the same sample,
+        so keep its layout. The old file is copied first, next to it, with the date and time in its name.
+        Returns that file's name, or None if nothing was saved."""
+        backup = None
+        if self.points and os.path.exists(self.path):
+            base, extension = os.path.splitext(self.path)
+            backup = f'{base}.before-{datetime.now():%Y%m%d-%H%M%S}{extension}'
+            shutil.copyfile(self.path, backup)
         self.points = {}
+        if not keep_layout:
+            self.layout = None
         self.save()
         return backup
 
@@ -219,9 +246,6 @@ class CavityMap:
         coef, *_ = np.linalg.lstsq(A, xy, rcond=None)
         return coef
 
-    def _model(self, coef, key):
-        return self._features(key)[self._used()] @ coef
-
     def _fit_vectors(self):
         """The fit as five stage vectors, with no check at all. None if there is no fit."""
         coef = self.fit()
@@ -232,7 +256,68 @@ class CavityMap:
             vectors[feature] = row
         return tuple(vectors[feature] for feature in range(5))
 
+    @staticmethod
+    def predict(vectors, key):
+        """Where the formula with these five vectors puts this cavity."""
+        origin, set_down, set_across, number_step, letter_step = (np.asarray(v, dtype=float) for v in vectors)
+        i, j = set_indices(key[0])
+        return origin + i * set_down + j * set_across + (key[2] - 1) * number_step + row_number(key[1]) * letter_step
+
+    def _layout_fit(self):
+        """The same sample placed again: last time's layout, turned and shifted onto the saved positions.
+        Returns (vectors, the worst mismatch), or None. The mismatch is about distances, which do not
+        depend on how the sample lies: two saved cavities must be as far apart as they were last time.
+        It is (how much more than allowed, in um, the two names) for the worst pair, or None if all fit."""
+        if not self.layout or not self.points:
+            return None
+        old = [np.array(self.layout[k]) for k in LAYOUT_KEYS]
+        keys = list(self.points)
+        before = np.array([self.predict(old, k) for k in keys])           # where they were last time
+        now = np.array([[self.points[k]['x'], self.points[k]['y']] for k in keys])
+        b, n = before - before.mean(axis=0), now - now.mean(axis=0)
+        span = 2 * float(np.linalg.norm(b, axis=1).max())
+        if len(keys) >= 2 and span >= MIN_SPAN_UM:                      # the turn that fits best
+            angle = math.atan2(float(np.sum(b[:, 0] * n[:, 1] - b[:, 1] * n[:, 0])), float(np.sum(b * n)))
+        else:
+            angle = 0.0                                                  # one position: keep last time's angle
+        turn = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
+        shift = now.mean(axis=0) - turn @ before.mean(axis=0)
+        vectors = (turn @ old[0] + shift,) + tuple(turn @ v for v in old[1:])
+        worst = None
+        for a in range(len(keys)):
+            for c in range(a + 1, len(keys)):
+                distance_before = float(np.linalg.norm(before[a] - before[c]))
+                off = abs(float(np.linalg.norm(now[a] - now[c])) - distance_before)
+                if off > MATCH_UM + MATCH_FRACTION * distance_before and (worst is None or off > worst[0]):
+                    worst = (off, keys[a], keys[c])
+        return vectors, worst
+
+    def _vectors(self):
+        """The five vectors to work positions out with, and where they come from:
+        ('fit', from the saved positions alone), ('layout', the same sample as before), or (None, None)."""
+        vectors = self._fit_vectors()
+        if vectors is not None:
+            return vectors, 'fit'
+        layout_fit = self._layout_fit()
+        if layout_fit is not None:
+            return layout_fit[0], 'layout'
+        return None, None
+
     def fit_problem(self):
+        """None if the saved positions look right. Otherwise a short message."""
+        vectors, source = self._vectors()
+        if source == 'fit':
+            return self._grid_problem(vectors)
+        if source == 'layout':
+            worst = self._layout_fit()[1]
+            if worst is not None:
+                off, first, second = worst
+                return (f'{display_name(*first)} and {display_name(*second)} are {off:.0f} \u00b5m '
+                        'off the distance they had last time. One is probably on the wrong cavity, '
+                        'or it is another sample: choose New sample (File > New Setup).')
+        return None
+
+    def _grid_problem(self, vectors):
         """None if the saved positions look like a real, regular sample. Otherwise a short message.
 
         The sample is a rigid grid: the step between neighbouring sets down and across should be at
@@ -240,9 +325,6 @@ class CavityMap:
         positions fit exactly whatever they are, so a position saved in the wrong place (for example
         before moving the stage) cannot be noticed by the fit; it shows up as a grid that is not square.
         """
-        vectors = self._fit_vectors()
-        if vectors is None:
-            return None
         _, set_down, set_across, number_step, letter_step = vectors
         used = self._used()
         for feature, step in ((1, set_down), (2, set_across), (3, number_step), (4, letter_step)):
@@ -275,7 +357,7 @@ class CavityMap:
         or if the saved positions do not look right (see fit_problem)."""
         if self.fit_problem() is not None:
             return None
-        return self._fit_vectors()
+        return self._vectors()[0]
 
     # ---------- guessing z from the tilted surface ----------
     def guess_z(self, x: float, y: float):
@@ -317,11 +399,11 @@ class CavityMap:
         problem = self.fit_problem()
         if problem is not None:
             return None, None, None, None, problem              # never guess from positions that look wrong
-        coef = self.fit()
-        if coef is None:
+        vectors = self._vectors()[0]
+        if vectors is None:
             return None, None, None, None, f'{name}: not saved. Move there, then Save here.'
 
-        x, y = self._model(coef, key)
+        x, y = self.predict(vectors, key)
         # Correct by how far off the formula was at the nearest saved cavity (same set first)
         def distance(other):
             if other[0] == set_name:
@@ -329,7 +411,7 @@ class CavityMap:
             (i1, j1), (i2, j2) = set_indices(other[0]), set_indices(set_name)
             return 1000 + abs(i1 - i2) + abs(j1 - j2)
         nearest = min(self.points, key=distance)
-        dx, dy = np.array([self.points[nearest]['x'], self.points[nearest]['y']]) - self._model(coef, nearest)
+        dx, dy = np.array([self.points[nearest]['x'], self.points[nearest]['y']]) - self.predict(vectors, nearest)
         x, y = x + dx, y + dy
         z = self.guess_z(x, y)
         return x, y, z, 'guessed', f'{name}: guess. Fine tune, then Save here.'

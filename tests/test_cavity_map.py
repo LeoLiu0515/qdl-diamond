@@ -218,6 +218,77 @@ def test_running_the_setup_again_starts_from_nothing_and_keeps_a_copy():
     assert m.start_over() is None                                # nothing saved: no copy
 
 
+def placed_again(set_name, row, col, turn_deg=3.0, shift=(-250.0, 180.0)):
+    """Where a cavity is when the same sample is put on the stage again: turned and shifted."""
+    x, y = true_position(set_name, row, col)
+    a = math.radians(turn_deg)
+    x0, y0 = ORIGIN
+    dx, dy = x - x0, y - y0
+    return (x0 + dx * math.cos(a) - dy * math.sin(a) + shift[0], y0 + dx * math.sin(a) + dy * math.cos(a) + shift[1])
+
+
+def test_same_sample_placed_again_needs_only_two_cavities():
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    for key in CALIBRATION:
+        save_true(m, *key)
+    assert m.layout is not None                                    # the layout is kept ...
+    m = CavityMap(m.path)                                          # ... also in the file (another day)
+    m.start_over(keep_layout=True)
+    assert m.points == {} and m.layout is not None
+    m.save_point('11', 'A', 1, *placed_again('11', 'A', 1))
+    x, y, _, kind, _ = m.lookup('52', 'A', 1)                      # one cavity: shift only, last time's angle
+    tx, ty = placed_again('52', 'A', 1)
+    assert kind == 'guessed' and 50 < math.hypot(x - tx, y - ty) < 150    # roughly there (the turn is not known yet)
+    m.save_point('52', 'A', 1, tx, ty)                             # two cavities: the turn is known
+    assert m.fit_problem() is None
+    for key in [('42', 'C', 5), ('11', 'D', 12), ('21', 'B', 3)]:
+        x, y, _, kind, _ = m.lookup(*key)
+        tx, ty = placed_again(*key)
+        assert kind == 'guessed' and math.hypot(x - tx, y - ty) < 1e-6
+
+
+def test_same_sample_with_a_wrong_cavity_is_noticed():
+    """With the real layout (tools/example_cavities.yaml, from the 11/24 notes): the three cavities of
+    the same-sample setup, each one cavity off (one number down or one letter across) after the
+    sample was turned and shifted: every mistake is reported. Right positions with a few um of
+    measuring error are not."""
+    import random
+    import shutil
+    import numpy as np
+    example = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'example_cavities.yaml')
+    path = os.path.join(tempfile.mkdtemp(), 'cavities.yaml')
+    shutil.copy(example, path)
+    m = CavityMap(path)
+    old = [np.array(m.layout[k]) for k in ('origin', 'set_down', 'set_across', 'number', 'letter')]
+    angle = math.radians(4)
+    turn = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
+    place = lambda key: turn @ CavityMap.predict(old, key) + np.array([300.0, -120.0])
+    anchors = [(name, 'A', 1) for name in m.anchor_sets()]
+    for anchor in anchors:
+        for wrong in [(anchor[0], 'A', 2), (anchor[0], 'B', 1)]:
+            m.start_over(keep_layout=True)
+            for key in anchors:
+                m.save_point(*key, *place(wrong if key == anchor else key))
+            assert m.fit_problem() is not None, wrong
+            assert m.lookup('42', 'C', 5)[3] is None                     # no guessing from it
+    random.seed(1)
+    for _ in range(20):
+        m.start_over(keep_layout=True)
+        for key in anchors:
+            x, y = place(key)
+            m.save_point(*key, x + random.uniform(-3, 3), y + random.uniform(-3, 3))
+        assert m.fit_problem() is None                                  # 3 um of centring error is fine
+
+
+def test_new_sample_forgets_the_layout():
+    m = new_map()
+    for key in CALIBRATION:
+        save_true(m, *key)
+    m.start_over(keep_layout=False)
+    assert m.layout is None and m.lookup('42', 'C', 5)[3] is None
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

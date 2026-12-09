@@ -67,8 +67,7 @@ class CavityControl():
         self.gui.save_button.config(command=self.save_here)
         self.add_menu()
         self.show_selected()
-        if not self.map.configured:
-            self.calibrate()              # first start: begin with the setup
+        self.calibrate()                  # every start begins with the setup: same sample, new sample, or not moved
 
     # ---------- what is shown ----------
     def show_selected(self):

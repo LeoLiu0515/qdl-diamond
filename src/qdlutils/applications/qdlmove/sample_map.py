@@ -60,7 +60,8 @@ class SampleMap:
         vectors = cavity_map.model_vectors()
         self.rough = vectors is None
         if self.rough:
-            r = ROUGH_STEPS
+            # the layout of this sample from last time if there is one, else a typical sample
+            r = cavity_map.layout or ROUGH_STEPS
             step_down, step_across, step_number, step_letter = (np.array(r[k], dtype=float) for k in
                                                                 ('set_down', 'set_across', 'number', 'letter'))
             # It is only a rough picture, so make the sets far enough apart for the size you chose

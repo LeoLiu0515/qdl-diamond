@@ -1,10 +1,14 @@
 """The setup, shown inside the main window (no pop-up), one page at a time like a phone's first start.
 
-Page 1: tick the sets of the sample (the top-left one is ticked for you).
-Page 2: how big a set is (click its last cavity).
-Then the program picks by itself which cavities to use as reference points (the sets that are
-farthest apart) and shows one page per position. The cavity to find is marked on the map; the
-map and the stage controls stay in the window the whole time.
+Start page (when a sample was set up before):
+    Same sample     the sample from last time, put on the stage again (somewhere else, turned by
+                    another angle): find 3 cavities, everything else is worked out from its layout.
+    New sample      tick the sets, choose the set size, find 5 cavities.
+    Keep positions  the sample has not been moved: use the saved positions as they are.
+The first time (nothing set up yet) the setup starts at "tick the sets".
+
+The program picks by itself which cavities to find (the sets farthest apart) and shows one page per
+position. The cavity to find is marked on the map; the map and the stage controls stay in the window.
 """
 import os
 import tkinter as tk
@@ -132,9 +136,13 @@ class CalibrationWizard():
         self.step_index = 0
         self.target = None                # (set, row, column) to find on the page shown (None on other pages)
         self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
+        self.mode = 'new'                 # 'new' sample or the 'same' sample placed again
         self.card = make_card(parent, '')
         self.outer = self.card.master
-        self.show_table_page()
+        if self.map.configured:
+            self.show_start_page()
+        else:
+            self.show_table_page()        # nothing set up yet: straight to a new sample
 
     # ---------- small helpers ----------
     def close(self):
@@ -179,6 +187,43 @@ class CalibrationWizard():
             self.set_target(key)
             self.heading.config(text=display_name(*key))
 
+    # ---------- the start page ----------
+    def show_start_page(self):
+        self.clear()
+        self.set_target(None)
+        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
+        self.text('Which sample?', 'Title.TLabel', pady=(0, 16))
+        same = self.map.layout is not None
+        s = self.map.sample
+        if same:
+            ttk.Button(self.card, text='Same sample', style='Accent.TButton', command=self.choose_same).pack(
+                side=tk.TOP, fill=tk.X, ipady=3)
+            self.text(f'{len(s["sets"])} sets, {s["cavity_rows"]} \u00D7 {s["cavity_columns"]}. '
+                      'Put on the stage again: find 3 cavities.', 'Muted.TLabel', pady=(6, 18))
+        ttk.Button(self.card, text='New sample', style='TButton' if same else 'Accent.TButton',
+                   command=self.choose_new).pack(side=tk.TOP, fill=tk.X, ipady=3)
+        self.text('Tick the sets, set size, find 5 cavities.', 'Muted.TLabel', pady=(6, 18))
+        if self.map.points:
+            ttk.Button(self.card, text='Not moved: keep saved positions', style='Link.TButton',
+                       command=self.close).pack(side=tk.TOP, anchor='w')
+
+    def put_aside(self, keep_layout: bool):
+        """Start from no saved positions; the old ones go to a copy of the file."""
+        backup = self.map.start_over(keep_layout=keep_layout)
+        self.note = f'Old positions were put aside in {os.path.basename(backup)}.' if backup else ''
+        self.control.redraw()
+
+    def choose_same(self):
+        self.mode = 'same'
+        self.put_aside(keep_layout=True)
+        self.steps = [(name, *self.map.first_cavity(), 'set') for name in self.map.anchor_sets()]
+        self.step_index = 0
+        self.show_step_page()
+
+    def choose_new(self):
+        self.mode = 'new'
+        self.show_table_page()            # the old positions are put aside after the set size page
+
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):
         self.clear()
@@ -190,7 +235,7 @@ class CalibrationWizard():
         self.tile_map.pack(side=tk.TOP, anchor='w')
         self.ticks = self.tile_map.vars
         self.table_message = self.text('', pady=(10, 0))
-        buttons = [('Cancel', self.close, tk.LEFT)] if self.map.configured else []
+        buttons = [('Back', self.show_start_page, tk.LEFT)] if self.map.configured else []
         self.footer('Continue', self.after_table_page, buttons)
 
     def after_table_page(self):
@@ -224,9 +269,7 @@ class CalibrationWizard():
         self.map.set_cavity_size(*self.size)
         # Start from nothing: positions saved before (another time the sample was on the stage) would be
         # mixed up with the new ones. They are kept in a copy of the file, in case they are wanted back.
-        backup = self.map.start_over()
-        self.note = f'Old positions were put aside in {os.path.basename(backup)}.' if backup else ''
-        self.control.redraw()
+        self.put_aside(keep_layout=False)
         self.steps = make_steps(self.map)
         self.step_index = 0
         self.show_step_page()
@@ -261,6 +304,13 @@ class CalibrationWizard():
         previous_kind = self.steps[self.step_index][3]
         self.step_index += 1
         self.note = ''
+        # Same sample: after the first cavity the layout says roughly where the next one is
+        # (after two, exactly), so the stage is brought there; only fine-tuning is left.
+        if self.mode == 'same' and self.step_index < len(self.steps) and self.map.points:
+            next_set, next_row, next_column, _ = self.steps[self.step_index]
+            x, y, z, kind, _ = self.map.lookup(next_set, next_row, next_column)
+            if kind == 'guessed' and not self.control.move_stage(x, y, z):
+                self.note = f'Moved close to {display_name(next_set, next_row, next_column)}. Fine-tune, then save.'
         # After the sets are done, bring the stage back to the first cavity, so that finding the
         # cavities inside that set starts from there.
         if self.step_index < len(self.steps) and self.steps[self.step_index][3] == 'inside' \
@@ -272,7 +322,7 @@ class CalibrationWizard():
 
     def back(self):
         if self.step_index == 0:
-            self.show_size_page()
+            self.show_start_page() if self.mode == 'same' else self.show_size_page()
         else:
             self.step_index -= 1
             self.show_step_page()
@@ -284,7 +334,7 @@ class CalibrationWizard():
         self.text('Done', 'Hero.TLabel', pady=(0, 6))
         if self.map.fit_problem():
             self.text(self.map.fit_problem(), pady=(0, 6)).config(foreground=ERROR)
-        elif self.map.fit() is None:
+        elif self.map.model_vectors() is None:
             self.text('Some steps were skipped. Start a New Setup (File menu).', 'Muted.TLabel')
         else:
             self.text('Click a cavity on the map to go there.', 'Muted.TLabel')
