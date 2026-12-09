@@ -176,6 +176,10 @@ class CavityControl():
         sample, which sets it has), the map would show places that are not known."""
         return self.wizard is None or self.wizard.page not in ('start', 'name', 'table')
 
+    def map_is_schematic(self) -> bool:
+        """True while the reference cavities are being found: the map is then only a picture."""
+        return self.wizard is not None and self.wizard.page == 'steps'
+
     def map_can_pick(self, key) -> bool:
         if self.wizard is not None:
             return self.wizard.can_pick(key)       # during the setup: only cavities of the set to find

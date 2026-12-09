@@ -479,6 +479,7 @@ class CalibrationWizard():
             self.show_done_page()
             return
         set_name, row, column, kind = self.steps[self.step_index]
+        self.show_page('steps')            # the map is a schematic with the cavity to find marked
 
         self.text(f'Step {self.step_index + 1} of {len(self.steps)}', 'Muted.TLabel', pady=(0, 2))
         self.heading = self.text('', 'Hero.TLabel', pady=(0, 4))
@@ -527,6 +528,7 @@ class CalibrationWizard():
         self.set_target(None)
         problem = self.map.fit_problem() or (
             'Some steps were skipped.' if self.map.model_vectors() is None else None)
+        self.show_page('problem' if problem else 'done')     # all found: the exact map (if it is usable)
         if problem:
             # Not usable yet: say why, and the main button does the setup again (clicking a cavity
             # would not go anywhere, because nothing can be worked out from these positions)

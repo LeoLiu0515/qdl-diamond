@@ -6,7 +6,8 @@ it is in lights up. Blue capsules are cavities whose position was saved; grey on
 The cavity you picked (or, during the setup, the one to find) is the bright blue one with a ring.
 
 Click a cavity to go there. Up on the map is up in stage coordinates (y gets bigger upwards).
-Before the setup is done the map is a rough picture; it becomes exact as positions are saved.
+Before the setup is done the map is only a schematic picture (no ring: where the stage is cannot be
+shown yet); the cavity to find is marked. When all reference cavities are found the map becomes exact.
 """
 import math
 import tkinter as tk
@@ -62,7 +63,11 @@ class SampleMap:
         # The straight-line formula for the whole sample: once the setup found enough positions it
         # is the fitted one; before that it is a rough picture, fixed on the first saved cavity
         # (or, if nothing is saved yet, on where the stage is now).
-        vectors = cavity_map.model_vectors()
+        # While the reference cavities are being found, nothing is known yet (even a good-looking fit
+        # from the first one or two cavities is not exact): draw only a schematic of the sample, with
+        # the cavity to find marked, and no stage ring. The exact map comes when they are all found.
+        self.schematic = self.control.map_is_schematic()
+        vectors = None if self.schematic else cavity_map.model_vectors()
         self.rough = vectors is None
         if self.rough:
             # the layout of this sample from last time if there is one, else a typical sample
@@ -254,6 +259,9 @@ class SampleMap:
     def update_marker(self):
         self.canvas.delete('marker')
         if not getattr(self, 'shown', True) or not self.positions:
+            return
+        if self.rough:                                      # only a picture, not where things really are:
+            self.light_up(None)                             # no ring, and no set lit up
             return
         try:
             x, y, _ = self.control.current_position()
