@@ -319,29 +319,65 @@ def test_the_old_single_file_is_taken_in_once():
     assert SampleLibrary(os.path.join(folder, 'samples'), old_file=old).names() == ['Imported sample']   # once
 
 
-def test_the_user_chooses_the_reference_cavities_and_is_told_what_is_missing():
+def lab_sample_position(key, angle=2.5, shift=(11700.0, 9700.0), set_across=(409.0, 0.0), set_down=(0.0, -400.0)):
+    """Where a cavity is on a made-up sample like the lab's (lines across, numbers down, sets 400 um apart),
+    turned by `angle` degrees and moved by `shift`."""
+    a = math.radians(angle)
+    i, j = set_indices(key[0])
+    x = j * set_across[0] + row_number(key[1]) * 83.0 + i * set_down[0] + (key[2] - 1) * 0.0
+    y = j * set_across[1] + i * set_down[1] + (key[2] - 1) * -28.0
+    return (shift[0] + x * math.cos(a) - y * math.sin(a), shift[1] + x * math.sin(a) + y * math.cos(a))
+
+
+def lab_sample(picks, **kw):
     m = new_map()
     m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
-    assert m.reference_minimum(False) == 5 and m.reference_minimum(True) == 2
-    status = lambda keys, same=False: m.reference_status(keys, same)
-    assert status([]) == (False, 'first', '')
-    assert status([('11', 'A', 1)])[:2] == (False, 'set')                          # one set so far: another set
-    assert status([('11', 'A', 1), ('21', 'B', 2)])[:2] == (False, 'line')         # two sets: a third, not in line
-    assert status([('11', 'A', 1), ('21', 'A', 1), ('31', 'A', 1)])[:2] == (False, 'line')       # sets in one line
-    assert status([('11', 'A', 1), ('22', 'A', 1), ('51', 'A', 1)])[:2] == (False, 'cell')       # same cell everywhere
-    five_in_one_set = [('11', 'A', 1), ('11', 'B', 2), ('11', 'C', 3), ('11', 'D', 4), ('11', 'A', 5)]
-    assert status(five_in_one_set)[:2] == (False, 'set')                           # enough numbers but only one set
-    # any spread of five is enough, they do not have to be the farthest apart
-    assert status([('21', 'A', 1), ('32', 'B', 3), ('42', 'A', 7), ('31', 'D', 9), ('41', 'C', 4)])[0]
-    assert status([('11', 'A', 1), ('22', 'A', 1), ('51', 'A', 1), ('11', 'A', 12), ('11', 'D', 1)])[0]
-    # the same sample put back: its layout is known, two cavities far enough apart are enough
-    for key in CALIBRATION:
-        save_true(m, *key)
-    assert m.layout is not None
-    assert status([], True)[:2] == (False, 'first') and status([('11', 'A', 1)], True)[:2] == (False, 'far')
-    enough, missing, problem = status([('11', 'A', 1), ('11', 'A', 2)], True)         # 20 um apart: no rotation
-    assert not enough and 'close' in problem
-    assert status([('11', 'A', 1), ('52', 'A', 1)], True) == (True, '', '')
+    m.set_cavity_size(4, 10)
+    for key in picks:
+        x, y = lab_sample_position(key, **kw)
+        m.save_point(*key, x, y, 0.0)
+    return m
+
+
+def worst_error(m, probes, **kw):
+    worst = 0.0
+    for key in probes:
+        x, y, _, kind, _ = m.lookup(*key)
+        assert kind == 'guessed'
+        tx, ty = lab_sample_position(key, **kw)
+        worst = max(worst, math.hypot(x - tx, y - ty))
+    return worst
+
+
+FAR = [('52', 'D', 10), ('42', 'B', 5), ('22', 'C', 3), ('32', 'D', 7)]
+
+
+def test_the_setup_asks_for_a_fixed_number_of_reference_cavities():
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    assert m.reference_count(False) == 5 and m.reference_count(True) == 3
+    m.set_sample(['11'])                                  # a sample with one set has no set steps to find
+    assert m.reference_count(False) == 3
+
+
+def test_reference_cavities_that_cannot_reach_everywhere_are_completed_from_a_typical_layout():
+    spread = lab_sample([('11', 'A', 1), ('22', 'A', 1), ('51', 'A', 1), ('11', 'A', 10), ('11', 'D', 1)])
+    assert spread.position_source() == 'fit' and worst_error(spread, FAR) < 1e-6          # fully measured: exact
+    # the stage could not go far down: only set 11 and one cavity of set 21 were reached
+    reachable = [('11', 'A', 1), ('11', 'A', 10), ('11', 'D', 1), ('11', 'D', 10), ('21', 'A', 1)]
+    m = lab_sample(reachable)
+    assert m.position_source() == 'prior' and m.fit_problem() is None
+    assert worst_error(m, FAR) < 15                       # the unmeasured sets are estimates, near enough to fine-tune
+    assert m.finish_setup() is True                       # the setup says part of it was not measured ...
+    assert CavityMap(m.path).layout is not None           # ... and keeps the layout for next time
+    # even all five inside one set, turned and moved a lot
+    one_set = lab_sample([('11', 'A', 1), ('11', 'A', 10), ('11', 'D', 1), ('11', 'D', 10), ('11', 'B', 5)],
+                         angle=8.0, shift=(14000.0, 7000.0))
+    assert one_set.position_source() == 'prior' and worst_error(one_set, FAR, angle=8.0, shift=(14000.0, 7000.0)) < 15
+    # a sample that is not like the typical one is still found to within a few tens of um
+    other = lab_sample(reachable, set_across=(430.0, 0.0), set_down=(0.0, -380.0))
+    assert worst_error(other, FAR, set_across=(430.0, 0.0), set_down=(0.0, -380.0)) < 30
+    assert spread.finish_setup() is False                 # a fully measured sample is not "estimated"
 
 
 if __name__ == '__main__':

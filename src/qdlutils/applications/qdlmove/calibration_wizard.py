@@ -7,11 +7,12 @@ Start page (when a sample was set up before):
     Keep positions  the sample has not been moved: use the saved positions as they are.
 The first time (nothing set up yet) the setup starts at the name page.
 
-Then you choose the reference cavities yourself, one at a time: "Reference point 1": click a cavity on
-the map (one you can reach), centre on it with the stage, save; then "Reference point 2", and so on.
-The program says how many are needed (5 for a new sample, 2 for the same sample put back) and what
-kind to pick next (for example another set); when there are enough, Finish. Until then the map is
-only a schematic. The map and the stage controls stay in the window the whole time.
+Then you choose the reference cavities yourself, one at a time: "Reference point 1 of 5": click a cavity
+on the map (one you can reach), centre on it with the stage, save; then "Reference point 2", and so on.
+It is 5 cavities for a new sample and 3 for the same sample put back; after the last one the setup is
+done. Whatever the cavities did not measure (the stage could not reach everywhere) is taken from a
+typical layout. Until then the map is only a schematic. The map and the stage controls stay in the
+window the whole time.
 """
 import math
 import os
@@ -28,16 +29,6 @@ TEXT_WIDTH = 240                          # long lines wrap at this width (pixel
 TILE, TILE_GAP = 24, 5                    # the tiles of the sets table (pixels)
 MAX_LINES, MAX_NUMBERS = 6, 15            # the biggest set the size picker can describe (samples so far: 3 x 8 to 5 x 13)
 SIZE_TILE, SIZE_GAP = 13, 3               # the tiles of the size picker (pixels)
-
-
-MISSING_TEXT = {                       # what to click next, by the code reference_status gives
-    'first': 'Click a cavity on the map. Far apart is more accurate.',
-    'far': 'Click a cavity far from the first.',
-    'set': 'Click a cavity in a different set.',
-    'line': 'Click a cavity in another set, not in line with the others.',
-    'cell': 'Click a cavity with a different number or line.',
-    'any': 'Click another cavity.',
-}
 
 
 def make_steps(cavity_map):
@@ -360,7 +351,7 @@ class CalibrationWizard():
         # If the layout is known (the same sample, or enough cavities found already) the stage goes
         # near it, so only the fine-tuning is left.
         x, y, z, kind, _ = self.map.lookup(*key)
-        if kind in ('guessed', 'saved'):
+        if kind in ('guessed', 'saved') and self.map.position_source() != 'prior':     # (not from a typical layout)
             self.control.move_stage(x, y, z)
         self.show_locate_page()
 
@@ -493,31 +484,20 @@ class CalibrationWizard():
         return len(self.map.points)
 
     def show_choose_page(self):
-        """"Reference point k": click a cavity on the map."""
+        """"Reference point k of N": click a cavity on the map. After the last one the setup is done."""
+        same = self.mode == 'same'
+        total = self.map.reference_count(same)
+        keys = list(self.map.points)
+        if len(keys) >= total:
+            self.show_done_page()
+            return
         self.clear()
         self.set_target(None)
         self.show_page('steps')            # the map is a schematic: any cavity can be clicked
-        same = self.mode == 'same'
-        keys = list(self.map.points)
-        enough, missing, problem = self.map.reference_status(keys, same)
-        minimum = self.map.reference_minimum(same)
-        if enough:
-            # Enough to set the sample up: the main thing now is Finish (more cavities are optional)
-            self.text(f'{len(keys)} found', 'Title.TLabel', pady=(0, 2))
-            self.text('Enough to set up', 'Muted.TLabel', pady=(0, 14))
-            self.text('Click Finish. Or click another cavity on the map for more accuracy.', pady=(0, 6))
-        else:
-            self.text(f'Reference point {len(keys) + 1}', 'Title.TLabel', pady=(0, 2))
-            if len(keys) >= minimum:                 # enough of them, but not spread out enough
-                self.text(f'{len(keys)} found, but not spread out enough', 'Muted.TLabel', pady=(0, 14))
-            else:
-                self.text(f'At least {minimum}', 'Muted.TLabel', pady=(0, 14))
-            self.text(MISSING_TEXT.get(missing, MISSING_TEXT['any']), pady=(0, 6))
-        if problem:
-            self.text(problem, pady=(0, 6)).config(foreground=ERROR)
-        if enough:
-            self.footer('Finish', self.show_done_page, [])
-        elif not keys:
+        self.text(f'Reference point {len(keys) + 1}', 'Title.TLabel', pady=(0, 2))
+        self.text(f'of {total}', 'Muted.TLabel', pady=(0, 14))
+        self.text('Click a cavity on the map.' + (' Far apart is more accurate.' if not keys else ''), pady=(0, 6))
+        if not keys:
             row = ttk.Frame(self.card, style='Card.TFrame')
             row.pack(side=tk.TOP, fill=tk.X, pady=[14, 0])
             ttk.Button(row, text='Back', style='Link.TButton',
@@ -528,7 +508,8 @@ class CalibrationWizard():
         self.clear()
         key = self.target
         saved_before = self.map.is_saved(*key)
-        self.text('Measure again' if saved_before else f'Reference point {self.found() + 1}', 'Muted.TLabel', pady=(0, 2))
+        total = self.map.reference_count(self.mode == 'same')
+        self.text('Measure again' if saved_before else f'Reference point {self.found() + 1} of {total}', 'Muted.TLabel', pady=(0, 2))
         self.text(display_name(*key), 'Hero.TLabel', pady=(0, 4))
         self.text('Centre on the signal, then save.', pady=(0, 6))
         self.step_message = self.text('', pady=(0, 0))
@@ -548,15 +529,17 @@ class CalibrationWizard():
             'Not enough positions yet.' if self.map.model_vectors() is None else None)
         self.show_page('problem' if problem else 'done')     # all found: the exact map (if it is usable)
         if problem:
-            # Not usable yet: say why. The main button adds more cavities; nothing could be worked
-            # out from these positions, so clicking a cavity would not go anywhere.
+            # Not usable: say why. Nothing can be worked out from these positions, so clicking a cavity
+            # would not go anywhere; the main button starts the reference cavities again.
             self.text("Can't use these positions", 'Title.TLabel', pady=(0, 8))
             self.text(problem, pady=(0, 6)).config(foreground=ERROR)
-            self.footer('Add more cavities', self.show_choose_page, [('Start again', self.redo, tk.LEFT),
-                                                                      ('Close', self.close, tk.RIGHT)])
+            self.footer('Start again', self.redo, [('Close', self.close, tk.LEFT)])
             return
+        estimated = self.map.finish_setup()                 # keeps the layout for next time
         self.text('Done', 'Hero.TLabel', pady=(0, 6))
-        self.footer('Start', self.close, [('Back', self.show_choose_page, tk.LEFT)])
+        if estimated:
+            self.text('Part of the sample was not measured, so far cavities are less accurate.', 'Muted.TLabel')
+        self.footer('Start', self.close, [])
 
     def redo(self):
         """Start the reference cavities again from the first (the positions found so far are put aside)."""

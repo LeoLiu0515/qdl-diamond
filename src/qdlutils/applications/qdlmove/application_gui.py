@@ -7,11 +7,14 @@ import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_panel import CavityView
+from qdlutils.applications.qdlmove.step_picker import StepPicker
 from qdlutils.applications.qdlmove.style import apply_style, make_card
 from qdlutils.applications.qdlmove.switch import Switch
 
 
-DEFAULT_STEP_UM = 10          # how far one arrow-key press moves each axis, until you type another number
+MICRO_STEPS = (10, 50, 100)     # the three quick choices for how far one arrow-key press moves the micros (um)
+PIEZO_STEPS = (0.1, 0.5, 1)     # ... and the piezos (um); the first one is the starting value
+MICRO_STEP_DEFAULT = 50
 PANEL_WIDTH = 250             # the middle column (the picked cavity, or the setup)
 
 
@@ -100,11 +103,16 @@ class AxisPanelView():
         axis_n_step_entry    : how far one arrow-key press moves
     '''
 
-    def __init__(self, root_frame: tk.Frame, title: str, axis_labels: list, key_hint: str):
+    def __init__(self, root_frame: tk.Frame, title: str, axis_labels: list, key_hint: str,
+                 step_choices: tuple = MICRO_STEPS, step_default: float = MICRO_STEP_DEFAULT):
         self.base_frame = make_card(root_frame, '', expand=False)
+        self.step_entries = []
 
         ttk.Label(self.base_frame, text=title, style='Section.TLabel').grid(
-            row=0, column=0, columnspan=5, sticky='w', pady=[0, 8])
+            row=0, column=0, columnspan=2, sticky='w', pady=[0, 8])
+        # Three quick choices for the Step of all axes of this group (right above the Step column)
+        self.step_picker = StepPicker(self.base_frame, list(step_choices), self.set_all_steps)
+        self.step_picker.grid(row=0, column=2, columnspan=3, sticky='e', padx=[0, 6], pady=[0, 8])
         # Each heading sits right above the right edge of the numbers under it (numbers are right-aligned)
         for column, text, padx in ((1, 'Now', [0, 20]), (2, 'Go to', [6, 10]), (4, 'Step', [6, 10])):
             ttk.Label(self.base_frame, text=text, style='Muted.TLabel').grid(
@@ -126,8 +134,10 @@ class AxisPanelView():
             set_button.grid(row=number, column=3, padx=[0, 6], pady=3)
 
             step_entry = ttk.Entry(self.base_frame, width=6, justify='right')
-            step_entry.insert(0, DEFAULT_STEP_UM)
+            step_entry.insert(0, StepPicker.label(step_default))
             step_entry.grid(row=number, column=4, padx=6, pady=3)
+            step_entry.bind('<KeyRelease>', lambda event: self.light_step_choice(), add='+')
+            self.step_entries.append(step_entry)
 
             # The controllers in main.py look the widgets up by these names
             axis = number - 1                      # axis 1, 2, 3 (the rows start at 2)
@@ -141,17 +151,35 @@ class AxisPanelView():
         self.stepping_laser_toggle = Switch(self.base_frame, variable=self.stepping_active,
                                             text=key_hint or 'Arrow keys')
         self.stepping_laser_toggle.grid(row=len(axis_labels) + 2, column=0, columnspan=5, sticky='w', pady=[12, 0])
+        self.light_step_choice()
+
+    def set_all_steps(self, value):
+        """A quick choice was clicked: every axis of this group gets that Step."""
+        for entry in self.step_entries:
+            entry.delete(0, 'end')
+            entry.insert(0, StepPicker.label(value))
+        self.light_step_choice()
+        self.base_frame.winfo_toplevel().focus_set()          # so the arrow keys move the stage, not a text cursor
+
+    def light_step_choice(self):
+        """Light the quick choice that equals the Step of all axes (none if they differ or are not a choice)."""
+        try:
+            values = {float(entry.get()) for entry in self.step_entries}
+        except ValueError:
+            values = set()
+        self.step_picker.select_value(values.pop() if len(values) == 1 else None)
 
 
 class TwoAxisApplicationView(AxisPanelView):
     '''Application control for two-axis movement (names: axis_1_..., axis_2_...)'''
     def __init__(self, root_frame: tk.Frame, title: str, axis_1_label: str, axis_2_label: str,
                  key_hint: str = ''):
-        super().__init__(root_frame, title, [axis_1_label, axis_2_label], key_hint)
+        super().__init__(root_frame, title, [axis_1_label, axis_2_label], key_hint, MICRO_STEPS, MICRO_STEP_DEFAULT)
 
 
 class ThreeAxisApplicationView(AxisPanelView):
     '''Application control for three-axis movement (names: axis_1_... to axis_3_...)'''
     def __init__(self, root_frame: tk.Frame, title: str, axis_1_label: str, axis_2_label: str,
                  axis_3_label: str, key_hint: str = ''):
-        super().__init__(root_frame, title, [axis_1_label, axis_2_label, axis_3_label], key_hint)
+        super().__init__(root_frame, title, [axis_1_label, axis_2_label, axis_3_label], key_hint,
+                         PIEZO_STEPS, PIEZO_STEPS[0])

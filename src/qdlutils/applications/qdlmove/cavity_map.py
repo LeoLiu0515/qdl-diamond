@@ -281,14 +281,15 @@ class CavityMap:
         i, j = set_indices(key[0])
         return origin + i * set_down + j * set_across + (key[2] - 1) * number_step + row_number(key[1]) * letter_step
 
-    def _layout_fit(self):
-        """The same sample placed again: last time's layout, turned and shifted onto the saved positions.
-        Returns (vectors, the worst mismatch), or None. The mismatch is about distances, which do not
-        depend on how the sample lies: two saved cavities must be as far apart as they were last time.
-        It is (how much more than allowed, in um, the two names) for the worst pair, or None if all fit."""
-        if not self.layout or not self.points:
+    def _layout_fit(self, layout=None):
+        """The same sample placed again: last time's layout (or the one given), turned and shifted onto the
+        saved positions. Returns (vectors, the worst mismatch), or None. The mismatch is about distances,
+        which do not depend on how the sample lies: two saved cavities must be as far apart as they were
+        last time. It is (how much more than allowed, in um, the two names) for the worst pair, or None."""
+        layout = layout or self.layout
+        if not layout or not self.points:
             return None
-        old = [np.array(self.layout[k]) for k in LAYOUT_KEYS]
+        old = [np.array(layout[k]) for k in LAYOUT_KEYS]
         keys = list(self.points)
         before = np.array([self.predict(old, k) for k in keys])           # where they were last time
         now = np.array([[self.points[k]['x'], self.points[k]['y']] for k in keys])
@@ -310,21 +311,74 @@ class CavityMap:
                     worst = (off, keys[a], keys[c])
         return vectors, worst
 
+    def prior_layout(self):
+        """A typical layout of the lab's sample (ROUGH_STEPS), with the sets spaced far enough apart for
+        this sample's set size. Used for the directions that the reference cavities did not measure."""
+        steps = {k: np.array(ROUGH_STEPS[k], dtype=float) for k in ('set_down', 'set_across', 'number', 'letter')}
+        for step, cavity_step, count in (('set_down', 'number', len(self.columns())),
+                                         ('set_across', 'letter', len(self.row_letters()))):
+            room = (count - 0.5) * np.linalg.norm(steps[cavity_step])      # a set must fit between its neighbours
+            if np.linalg.norm(steps[step]) < room:
+                steps[step] = steps[step] * room / np.linalg.norm(steps[step])
+        return {'origin': [0.0, 0.0], 'set_down': list(steps['set_down']), 'set_across': list(steps['set_across']),
+                'number': list(steps['number']), 'letter': list(steps['letter'])}
+
+    def _prior_fit(self):
+        """A new sample whose reference cavities do not measure all five numbers (for example the stage
+        could not reach the lower sets): what was measured is used, and what was not is taken from a
+        typical layout, turned to fit. Only for a sample with no layout of its own. None if there are
+        fewer than two positions."""
+        if self.layout is not None or len(self.points) < 2:
+            return None
+        rigid = self._layout_fit(self.prior_layout())
+        if rigid is None:
+            return None
+        base = np.array(rigid[0])                       # the typical layout, turned and shifted onto the points
+        used = self._used()
+        keys = list(self.points)
+        A = np.array([self._features(k)[used] for k in keys])
+        xy = np.array([[self.points[k]['x'], self.points[k]['y']] for k in keys])
+        weight = math.sqrt(1e-3)                        # small: measured directions follow the data
+        steps = np.eye(len(used))[1:]                   # the origin (first number) is not pulled to the typical layout
+        coef, *_ = np.linalg.lstsq(np.vstack([A, weight * steps]), np.vstack([xy, weight * base[used][1:]]), rcond=None)
+        vectors = {feature: np.zeros(2) for feature in range(5)}
+        for row, feature in zip(coef, used):
+            vectors[feature] = row
+        return tuple(vectors[feature] for feature in range(5))
+
     def _vectors(self):
-        """The five vectors to work positions out with, and where they come from:
-        ('fit', from the saved positions alone), ('layout', the same sample as before), or (None, None)."""
+        """The five vectors to work positions out with, and where they come from: ('fit', from the saved
+        positions alone), ('layout', the same sample as before), ('prior', measured as far as the
+        positions go, the rest from a typical layout), or (None, None)."""
         vectors = self._fit_vectors()
         if vectors is not None:
             return vectors, 'fit'
         layout_fit = self._layout_fit()
         if layout_fit is not None:
             return layout_fit[0], 'layout'
+        vectors = self._prior_fit()
+        if vectors is not None:
+            return vectors, 'prior'
         return None, None
+
+    def position_source(self):
+        """'fit', 'layout', 'prior' or None: how positions are worked out now (see _vectors)."""
+        return self._vectors()[1]
+
+    def finish_setup(self) -> bool:
+        """The setup is over: keep this sample's layout for next time. Returns True if part of it was not
+        measured (the reference cavities did not reach everywhere) and a typical layout fills the rest."""
+        vectors, source = self._vectors()
+        if vectors is not None and source in ('fit', 'prior') and self._grid_problem(vectors) is None \
+                and self.layout is None:
+            self.layout = {k: [float(x) for x in v] for k, v in zip(LAYOUT_KEYS, vectors)}
+            self.save()
+        return source == 'prior'
 
     def fit_problem(self):
         """None if the saved positions look right. Otherwise a short message."""
         vectors, source = self._vectors()
-        if source == 'fit':
+        if source in ('fit', 'prior'):
             return self._grid_problem(vectors)
         if source == 'layout':
             worst = self._layout_fit()[1]
@@ -374,54 +428,12 @@ class CavityMap:
         return self._vectors()[0]
 
     # ---------- choosing the reference cavities ----------
-    def reference_minimum(self, same_sample: bool) -> int:
-        """How many reference cavities are needed at least: 2 for the same sample put on the stage
-        again (its layout is known: only the shift and the turn are missing), else one for every
-        number the sample's formula has (5 for the usual sample)."""
-        return 2 if same_sample else len(self._used())
-
-    def reference_status(self, keys, same_sample: bool):
-        """What the cavities found so far (a list of (set, row, column)) can do.
-        Returns (enough, what is missing, problem):
-          enough       True when they are enough to set the sample up
-          what is missing  a code for the next cavity to look for (shown to the user):
-                       'first' (nothing yet), 'far' (far from the first), 'set' (another set),
-                       'line' (not in line with the sets used), 'cell' (another number or line), 'any'
-          problem      a short message when the ones found cannot work, or ''
-        The user chooses the cavities freely; this says only if they are enough and, if not, what is missing."""
-        keys = list(dict.fromkeys(keys))
-        if same_sample:
-            if not keys:
-                return False, 'first', ''
-            if len(keys) < 2:
-                return False, 'far', ''
-            old = self.layout
-            vectors = [old[k] for k in LAYOUT_KEYS] if old else None
-            if vectors is None:
-                return len(keys) >= 2, '', ''
-            places = [self.predict(vectors, k) for k in keys]
-            span = max(float(np.linalg.norm(a - b)) for a in places for b in places)
-            if span < MIN_SPAN_UM:
-                return False, 'far', 'Too close together to tell the rotation.'
-            return True, '', ''
-        if not keys:
-            return False, 'first', ''
-        used = self._used()
-        A = np.array([self._features(k)[used] for k in keys])
-        if len(keys) >= len(used) and np.linalg.matrix_rank(A) == len(used):
-            return True, '', ''
-        # which kind of cavity is missing? The sets (features 1, 2) and the cavities inside a set
-        # (features 3, 4) each need to vary, and the sets must not all lie in one line.
-        for group, code in (((1, 2), 'set'), ((3, 4), 'cell')):
-            wanted = [f for f in group if f in used]
-            if not wanted:
-                continue
-            columns = [0] + [used.index(f) for f in wanted]
-            if np.linalg.matrix_rank(A[:, columns]) < len(columns):
-                if code == 'set' and len({set_indices(k[0]) for k in keys}) >= 2:
-                    return False, 'line', ''
-                return False, code, ''
-        return False, 'any', ''
+    def reference_count(self, same_sample: bool) -> int:
+        """How many reference cavities the setup asks for: 3 for the same sample put on the stage again
+        (its layout is known: only the shift and the turn are missing, the third catches mistakes), else
+        one for every number of the sample's formula (5 for the usual sample). The user chooses which
+        ones, whichever can be reached; what they do not measure is taken from a typical layout."""
+        return 3 if same_sample else len(self._used())
 
     # ---------- guessing z from the tilted surface ----------
     def guess_z(self, x: float, y: float):
