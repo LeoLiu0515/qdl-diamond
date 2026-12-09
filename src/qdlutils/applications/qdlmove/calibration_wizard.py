@@ -10,13 +10,15 @@ The first time (nothing set up yet) the setup starts at "tick the sets".
 The program picks by itself which cavities to find (the sets farthest apart) and shows one page per
 position. The cavity to find is marked on the map; the map and the stage controls stay in the window.
 """
+import math
 import os
 import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, ERROR, HOVER, RAISED, hand, make_card,
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, ERROR, FONTS, HOVER, MAP_DOT, MAP_DOT_ROUGH, MUTED,
+                                                 RAISED, TEXT, hand, make_card,
                                                  rounded_rectangle)
 
 TEXT_WIDTH = 240                          # long lines wrap at this width (pixels)
@@ -126,6 +128,109 @@ class SizePicker(tk.Canvas):
                 rounded_rectangle(self, x * pitch, y * pitch, x * pitch + SIZE_TILE, y * pitch + SIZE_TILE, 3, fill=fill)
 
 
+CARD_WIDTH, CARD_HEIGHT = 270, 260      # the two choices on the start screen
+CARD_FILL, CARD_HOVER, CARD_EDGE = '#141414', '#1E1E1E', '#333333'
+
+
+class ChoiceCard(tk.Canvas):
+    """A big clickable card: a small picture, a title and one line. The main choice has a blue edge."""
+
+    def __init__(self, parent, title: str, text: str, picture, command, main: bool):
+        super().__init__(parent, width=CARD_WIDTH, height=CARD_HEIGHT, bg=BG, highlightthickness=0,
+                         cursor=hand(parent))
+        self.title, self.text, self.picture, self.command, self.main = title, text, picture, command, main
+        self.hover = False
+        self.bind('<Button-1>', lambda event: self.command())
+        self.bind('<Enter>', lambda event: self.set_hover(True))
+        self.bind('<Leave>', lambda event: self.set_hover(False))
+        self.draw()
+
+    def set_hover(self, hover: bool):
+        self.hover = hover
+        self.draw()
+
+    def draw(self):
+        self.delete('all')
+        edge = ACCENT if self.main else (MUTED if self.hover else CARD_EDGE)
+        rounded_rectangle(self, 1, 1, CARD_WIDTH - 1, CARD_HEIGHT - 1, 14, fill=CARD_HOVER if self.hover else CARD_FILL,
+                          outline=edge, width=2 if self.main else 1)
+        self.picture(self, 24, 22, CARD_WIDTH - 48, 130)
+        self.create_text(24, 176, text=self.title, anchor='w', fill=TEXT, font=FONTS['title'])
+        self.create_text(24, 200, text=self.text, anchor='nw', fill=MUTED, font=FONTS['small'],
+                         width=CARD_WIDTH - 48)
+
+
+def draw_same_sample(canvas, x0, y0, width, height):
+    """The sample, turned a little (it was put on the stage again), with the 3 cavities to find in blue."""
+    middle_x, middle_y, turn = x0 + width / 2, y0 + height / 2, math.radians(-7)
+
+    def at(x, y):
+        dx, dy = x - middle_x, y - middle_y
+        return (middle_x + dx * math.cos(turn) - dy * math.sin(turn), middle_y + dx * math.sin(turn) + dy * math.cos(turn))
+    set_w, set_h, gap = 46, 32, 10
+    left = middle_x - set_w - gap / 2
+    top = middle_y - (3 * set_h + 2 * gap) / 2
+    blue = {(0, 0), (1, 1), (2, 0)}                       # like 11, 22, 51: the sets farthest apart
+    for down in range(3):
+        for across in range(2):
+            sx, sy = left + across * (set_w + gap), top + down * (set_h + gap)
+            for line in range(4):
+                for number in range(5):
+                    x, y = sx + 5 + line * 11, sy + 4 + number * 6
+                    first = (line, number) == (0, 0) and (down, across) in blue
+                    (ax, ay), (bx, by) = at(x, y), at(x + 7, y)
+                    canvas.create_line(ax, ay, bx, by, width=4 if first else 3, capstyle='round',
+                                       fill=ACCENT if first else MAP_DOT)
+
+
+def draw_new_sample(canvas, x0, y0, width, height):
+    """The tick table: which sets the sample has."""
+    tile, gap = 22, 6
+    columns, rows = 4, 4
+    left = x0 + (width - columns * tile - (columns - 1) * gap) / 2
+    top = y0 + (height - rows * tile - (rows - 1) * gap) / 2
+    ticked = {(0, 0), (1, 0), (2, 0), (3, 0), (1, 1), (2, 1), (3, 1)}
+    for r in range(rows):
+        for c in range(columns):
+            x, y = left + c * (tile + gap), top + r * (tile + gap)
+            rounded_rectangle(canvas, x, y, x + tile, y + tile, 5, fill=MAP_DOT if (r, c) in ticked else RAISED)
+
+
+class StartScreen(ttk.Frame):
+    """The first thing you see: which sample is on the stage. It covers the map and the middle column
+    (nothing is known about where the sample is yet); the stage controls stay usable on the right."""
+
+    def __init__(self, wizard):
+        middle = wizard.card.master.master                # the middle column
+        window = middle.master
+        super().__init__(window, style='Window.TFrame')
+        # Cover everything left of the stage controls. On the first start the columns are not laid
+        # out yet, so follow the middle column whenever it gets its real place.
+        fit = lambda event=None: self.winfo_exists() and self.place(
+            x=0, y=0, width=middle.winfo_x() + middle.winfo_width(), relheight=1.0)
+        fit()
+        self.follow = middle.bind('<Configure>', fit, add='+')
+        self.middle = middle
+
+        body = ttk.Frame(self, style='Window.TFrame')
+        body.place(relx=0.5, rely=0.45, anchor='center')
+        ttk.Label(body, text='Which sample is on the stage?', style='Title.TLabel').pack(side=tk.TOP, anchor='w')
+        s = wizard.map.sample
+        ttk.Label(body, text=f'Last time: {len(s["sets"])} sets, {s["cavity_rows"]} \u00D7 {s["cavity_columns"]} '
+                             'cavities each.' if wizard.map.layout else 'Set up the sample to begin.',
+                  style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[4, 22])
+        cards = ttk.Frame(body, style='Window.TFrame')
+        cards.pack(side=tk.TOP, anchor='w')
+        if wizard.map.layout is not None:
+            ChoiceCard(cards, 'Same sample', 'Put on the stage again. Find 3 cavities; the rest is worked out.',
+                       draw_same_sample, wizard.choose_same, main=True).pack(side=tk.LEFT, padx=[0, 18])
+        ChoiceCard(cards, 'New sample', 'Tick its sets, choose the set size, find 5 cavities.',
+                   draw_new_sample, wizard.choose_new, main=wizard.map.layout is None).pack(side=tk.LEFT)
+        if wizard.map.points:
+            ttk.Button(body, text='Sample not moved: keep the saved positions', style='Link.TButton',
+                       command=wizard.close).pack(side=tk.TOP, anchor='w', pady=[18, 0])
+
+
 class CalibrationWizard():
 
     def __init__(self, parent: tk.Misc, control, on_close):
@@ -147,6 +252,7 @@ class CalibrationWizard():
 
     # ---------- small helpers ----------
     def close(self):
+        self.leave_start_page()
         self.page = None
         self.set_target(None)
         self.outer.destroy()
@@ -199,21 +305,14 @@ class CalibrationWizard():
         self.clear()
         self.set_target(None)
         self.show_page('start')
-        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
-        self.text('Which sample?', 'Title.TLabel', pady=(0, 16))
-        same = self.map.layout is not None
-        s = self.map.sample
-        if same:
-            ttk.Button(self.card, text='Same sample', style='Accent.TButton', command=self.choose_same).pack(
-                side=tk.TOP, fill=tk.X, ipady=3)
-            self.text(f'{len(s["sets"])} sets, {s["cavity_rows"]} \u00D7 {s["cavity_columns"]}. '
-                      'Put on the stage again: find 3 cavities.', 'Muted.TLabel', pady=(6, 18))
-        ttk.Button(self.card, text='New sample', style='TButton' if same else 'Accent.TButton',
-                   command=self.choose_new).pack(side=tk.TOP, fill=tk.X, ipady=3)
-        self.text('Tick the sets, set size, find 5 cavities.', 'Muted.TLabel', pady=(6, 18))
-        if self.map.points:
-            ttk.Button(self.card, text='Not moved: keep saved positions', style='Link.TButton',
-                       command=self.close).pack(side=tk.TOP, anchor='w')
+        self.start_screen = StartScreen(self)
+
+    def leave_start_page(self):
+        screen = getattr(self, 'start_screen', None)
+        if screen is not None:
+            screen.middle.unbind('<Configure>', screen.follow)
+            screen.destroy()
+            self.start_screen = None
 
     def put_aside(self, keep_layout: bool):
         """Start from no saved positions; the old ones go to a copy of the file."""
@@ -222,6 +321,7 @@ class CalibrationWizard():
         self.control.redraw()
 
     def choose_same(self):
+        self.leave_start_page()
         self.mode = 'same'
         self.page = 'steps'
         self.put_aside(keep_layout=True)
@@ -230,6 +330,7 @@ class CalibrationWizard():
         self.show_step_page()
 
     def choose_new(self):
+        self.leave_start_page()
         self.mode = 'new'
         self.page = 'table'
         self.control.redraw_map()
