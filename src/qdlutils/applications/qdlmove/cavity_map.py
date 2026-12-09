@@ -454,7 +454,7 @@ class SampleLibrary:
             sample.save()
 
     def path_for(self, name: str) -> str:
-        safe = re.sub(r'[^\w .-]+', '_', name).strip(' .') or 'sample'
+        safe = re.sub(r'[^\w .()-]+', '_', name).strip(' .') or 'sample'      # no / : * ? in file names
         return os.path.join(self.folder, safe + '.yaml')
 
     def samples(self):
