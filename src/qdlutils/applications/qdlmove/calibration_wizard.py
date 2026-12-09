@@ -39,7 +39,7 @@ class TileMap(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, rows: int, columns: int, on: set):
         super().__init__(parent, width=columns * (TILE + TILE_GAP) - TILE_GAP, height=rows * (TILE + TILE_GAP) - TILE_GAP,
-                         bg=BG, highlightthickness=0, cursor='hand2')
+                         bg=BG, highlightthickness=0)
         self.vars = {(r, c): tk.IntVar(value=int((r, c) in on)) for r in range(rows) for c in range(columns)}
         self.hover = None
         self.bind('<Button-1>', self.click)
@@ -81,7 +81,7 @@ class SizePicker(tk.Canvas):
     def __init__(self, parent: tk.Misc, lines: int, numbers: int, on_change):
         pitch = SIZE_TILE + SIZE_GAP
         super().__init__(parent, width=MAX_LINES * pitch - SIZE_GAP, height=MAX_NUMBERS * pitch - SIZE_GAP,
-                         bg=BG, highlightthickness=0, cursor='hand2')
+                         bg=BG, highlightthickness=0)
         self.lines, self.numbers = lines, numbers
         self.on_change = on_change
         self.hover = None

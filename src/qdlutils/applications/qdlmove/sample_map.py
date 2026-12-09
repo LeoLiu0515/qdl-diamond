@@ -184,7 +184,6 @@ class SampleMap:
         self.hovered = key
         canvas = self.canvas
         canvas.delete('hover')
-        canvas.config(cursor='hand2' if key else '')
         if key is None:
             return
         sx, sy = self.on_screen[key]
