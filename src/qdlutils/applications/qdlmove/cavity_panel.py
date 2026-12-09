@@ -4,22 +4,22 @@ Click a cavity on the map : pick it and move the micros (x, y) and the piezo z t
                             If its position was never saved it is a guess (see cavity_map.py);
                             with nothing to guess from, it is only picked.
 Save here                 : remember where the stage is now as the picked cavity.
-File > New Setup          : the guided setup from the beginning (Cmd-N on a Mac, Ctrl-N on Windows;
-                            also shown by itself the first time), inside this window.
+File > Choose Sample      : the start screen: pick your sample from the saved ones (Cmd-O / Ctrl-O).
+File > New Sample         : name a new sample and set it up (Cmd-N / Ctrl-N).
+                            The start screen is also shown every time the program starts.
 
-Saved positions are kept in cavities.yaml, in the folder you start the program from.
+Every sample is kept in its own file in the folder cavity_samples (in the folder you start from).
 """
 import logging
 import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.calibration_wizard import CalibrationWizard
-from qdlutils.applications.qdlmove.cavity_map import CavityMap, display_name
+from qdlutils.applications.qdlmove.cavity_map import CavityMap, SampleLibrary, display_name
 from qdlutils.applications.qdlmove.style import ERROR, MAP_SAVED, MUTED, TEXT, make_card
 
 logger = logging.getLogger(__name__)
 
-CAVITY_FILE = 'cavities.yaml'
 MAX_Z_JUMP_UM = 10.0     # a click will not move the piezo z by more than this at once (safety)
 PANEL_TEXT_WIDTH = 240   # long messages wrap at this width (pixels)
 
@@ -32,6 +32,8 @@ class CavityView():
         self.base_frame = make_card(root_frame, '')
         self.outer = self.base_frame.master            # what is hidden while the setup is shown
 
+        self.sample = ttk.Label(self.base_frame, text='', style='Muted.TLabel')       # whose sample
+        self.sample.pack(side=tk.TOP, anchor='w')
         self.name = ttk.Label(self.base_frame, text='', style='Hero.TLabel')
         self.name.pack(side=tk.TOP, anchor='w')
         self.state = ttk.Label(self.base_frame, text='', style='Status.TLabel', wraplength=PANEL_TEXT_WIDTH,
@@ -57,12 +59,13 @@ class CavityControl():
     def __init__(self, parent, gui: CavityView):
         self.parent = parent          # the PositionControllerApplication
         self.gui = gui
-        self.map = CavityMap(CAVITY_FILE)
+        self.library = SampleLibrary()
+        self.map = self.library.last() or CavityMap()      # the sample used last; replaced on the start screen
         self.selected = None          # (set, row, column) of the picked cavity
         self.wizard = None            # the setup, while it is shown
         self.last_message = ''        # what the last save said
         self.sample_map = None        # the map, made by main.py right after this
-        logger.info(f'Cavity positions are kept in {CAVITY_FILE} (in the folder you start from).')
+        logger.info(f'Samples are kept in the folder {self.library.folder} (in the folder you start from).')
 
         self.gui.save_button.config(command=self.save_here)
         self.add_menu()
@@ -72,6 +75,7 @@ class CavityControl():
     # ---------- what is shown ----------
     def show_selected(self):
         """The big name, one line on what we know about it, and the ring on the map."""
+        self.gui.sample.config(text=self.map.name)
         key = self.selected
         if key is None:
             self.gui.name.config(text='No cavity', foreground=MUTED)
@@ -106,24 +110,56 @@ class CavityControl():
             logger.info(text)
 
     def add_menu(self):
-        """File > New Setup..., in the menu bar (at the top of the screen on a Mac, of the window on Windows)."""
+        """File > Choose Sample... and New Sample..., in the menu bar (at the top of the screen on a Mac,
+        of the window on Windows)."""
         root = self.parent.root
         mac = root.tk.call('tk', 'windowingsystem') == 'aqua'
+        key = 'Command' if mac else 'Ctrl+'
         menubar = tk.Menu(root)
         file_menu = tk.Menu(menubar, tearoff=False)
-        file_menu.add_command(label='New Setup\u2026', command=self.calibrate,
-                              accelerator='Command-N' if mac else 'Ctrl+N')
+        file_menu.add_command(label='Choose Sample\u2026', command=self.calibrate,
+                              accelerator=f'{key}-O' if mac else 'Ctrl+O')
+        file_menu.add_command(label='New Sample\u2026', command=lambda: self.calibrate(new=True),
+                              accelerator=f'{key}-N' if mac else 'Ctrl+N')
         menubar.add_cascade(label='File', menu=file_menu)
         root.config(menu=menubar)
-        root.bind('<Command-n>' if mac else '<Control-n>', lambda event: self.calibrate())
+        root.bind('<Command-o>' if mac else '<Control-o>', lambda event: self.calibrate())
+        root.bind('<Command-n>' if mac else '<Control-n>', lambda event: self.calibrate(new=True))
 
-    def calibrate(self):
-        """File > New Setup: the setup, from the beginning. It replaces this panel inside the window;
-        the map and the stage controls stay."""
+    # ---------- the sample on the stage ----------
+    def open_sample(self, name: str) -> bool:
+        """Make this saved sample the one on the stage."""
+        sample = self.library.open(name)
+        if sample is None:
+            return False
+        self.use_sample(sample)
+        return True
+
+    def new_sample(self, name: str) -> str:
+        """Make a new sample with this name. Returns '' or what is wrong with the name."""
+        if not name.strip():
+            return 'Give the sample a name.'
+        sample = self.library.create(name)
+        if sample is None:
+            return f'There is already a sample called "{name.strip()}". Choose it on the start screen, or use another name.'
+        self.use_sample(sample)
+        return ''
+
+    def use_sample(self, sample):
+        self.map = sample
+        self.map.mark_used()
+        self.selected = None
+        self.redraw()
+
+    def calibrate(self, new: bool = False):
+        """The setup: the start screen (choose a sample), or with new=True straight to naming a new
+        sample. It replaces this panel inside the window; the stage controls stay."""
         if self.wizard is not None:
+            if new:
+                self.wizard.choose_new()
             return                                   # already open
         self.gui.hide()
-        self.wizard = CalibrationWizard(self.gui.root_frame, self, on_close=self.after_calibrate)
+        self.wizard = CalibrationWizard(self.gui.root_frame, self, on_close=self.after_calibrate, new=new)
         self.redraw_map()                            # the start page hides the map
 
     def after_calibrate(self):
@@ -136,7 +172,7 @@ class CavityControl():
     def map_shown(self) -> bool:
         """Not on the setup's start page: until you say which sample is on the stage, the saved
         positions may be from another day and the map would show the wrong places."""
-        return self.wizard is None or self.wizard.page != 'start'
+        return self.wizard is None or self.wizard.page not in ('start', 'name')
 
     def map_can_pick(self, key) -> bool:
         if self.wizard is not None:

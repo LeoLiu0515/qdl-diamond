@@ -97,6 +97,19 @@ def apply_style(root: tk.Misc) -> None:
     s.map('Quiet.TButton', background=[('active', QUIET_HOVER)], bordercolor=[('active', QUIET_HOVER)],
           lightcolor=[('active', QUIET_HOVER)], darkcolor=[('active', QUIET_HOVER)],
           foreground=[('active', TEXT)])
+    # On the start screen's cards
+    s.configure('Card.TLabel', background='#141414', foreground=MUTED, font=FONTS['small'])
+    s.configure('Card.TCombobox', fieldbackground=FIELD_BG, background=RAISED, foreground=TEXT, arrowcolor=TEXT,
+                bordercolor=FIELD_BG, lightcolor=FIELD_BG, darkcolor=FIELD_BG, padding=(8, 5),
+                selectbackground=FIELD_BG, selectforeground=TEXT)
+    s.map('Card.TCombobox', fieldbackground=[('readonly', FIELD_BG)], foreground=[('readonly', TEXT)],
+          selectbackground=[('readonly', FIELD_BG)], selectforeground=[('readonly', TEXT)],
+          background=[('active', HOVER), ('readonly', RAISED)], bordercolor=[('focus', ACCENT)])
+    root.option_add('*TCombobox*Listbox.background', '#1E1E1E')       # the list that drops down
+    root.option_add('*TCombobox*Listbox.foreground', TEXT)
+    root.option_add('*TCombobox*Listbox.selectBackground', ACCENT)
+    root.option_add('*TCombobox*Listbox.selectForeground', TEXT)
+    root.option_add('*TCombobox*Listbox.font', FONTS['normal'])
     # Link buttons: grey text with no inset, so they line up with the text above them
     s.configure('Link.TButton', background=BG, foreground=MUTED_TEXT, padding=(0, 6), focuscolor=BG, width=0,
                 anchor='w', **flat)

@@ -128,36 +128,18 @@ class SizePicker(tk.Canvas):
                 rounded_rectangle(self, x * pitch, y * pitch, x * pitch + SIZE_TILE, y * pitch + SIZE_TILE, 3, fill=fill)
 
 
-CARD_WIDTH, CARD_HEIGHT = 270, 260      # the two choices on the start screen
-CARD_FILL, CARD_HOVER, CARD_EDGE = '#141414', '#1E1E1E', '#333333'
+CARD_WIDTH, CARD_HEIGHT = 270, 300      # the two cards on the start screen
+CARD_FILL, CARD_EDGE = '#141414', '#333333'
 
 
-class ChoiceCard(tk.Canvas):
-    """A big clickable card: a small picture, a title and one line. The main choice has a blue edge."""
-
-    def __init__(self, parent, title: str, text: str, picture, command, main: bool):
-        super().__init__(parent, width=CARD_WIDTH, height=CARD_HEIGHT, bg=BG, highlightthickness=0,
-                         cursor=hand(parent))
-        self.title, self.text, self.picture, self.command, self.main = title, text, picture, command, main
-        self.hover = False
-        self.bind('<Button-1>', lambda event: self.command())
-        self.bind('<Enter>', lambda event: self.set_hover(True))
-        self.bind('<Leave>', lambda event: self.set_hover(False))
-        self.draw()
-
-    def set_hover(self, hover: bool):
-        self.hover = hover
-        self.draw()
-
-    def draw(self):
-        self.delete('all')
-        edge = ACCENT if self.main else (MUTED if self.hover else CARD_EDGE)
-        rounded_rectangle(self, 1, 1, CARD_WIDTH - 1, CARD_HEIGHT - 1, 14, fill=CARD_HOVER if self.hover else CARD_FILL,
-                          outline=edge, width=2 if self.main else 1)
-        self.picture(self, 24, 22, CARD_WIDTH - 48, 130)
-        self.create_text(24, 176, text=self.title, anchor='w', fill=TEXT, font=FONTS['title'])
-        self.create_text(24, 200, text=self.text, anchor='nw', fill=MUTED, font=FONTS['small'],
-                         width=CARD_WIDTH - 48)
+def make_card_canvas(parent, title: str, picture, main: bool):
+    """A card: rounded box, a small picture and a title. Widgets are added by the caller."""
+    card = tk.Canvas(parent, width=CARD_WIDTH, height=CARD_HEIGHT, bg=BG, highlightthickness=0)
+    rounded_rectangle(card, 1, 1, CARD_WIDTH - 1, CARD_HEIGHT - 1, 14, fill=CARD_FILL,
+                      outline=ACCENT if main else CARD_EDGE, width=2 if main else 1)
+    picture(card, 24, 18, CARD_WIDTH - 48, 100)
+    card.create_text(24, 142, text=title, anchor='w', fill=TEXT, font=FONTS['title'])
+    return card
 
 
 def draw_same_sample(canvas, x0, y0, width, height):
@@ -196,14 +178,14 @@ def draw_new_sample(canvas, x0, y0, width, height):
             rounded_rectangle(canvas, x, y, x + tile, y + tile, 5, fill=MAP_DOT if (r, c) in ticked else RAISED)
 
 
-class StartScreen(ttk.Frame):
-    """The first thing you see: which sample is on the stage. It covers the map and the middle column
-    (nothing is known about where the sample is yet); the stage controls stay usable on the right."""
+class WideScreen(ttk.Frame):
+    """A page that covers the map and the middle column (used before a sample is chosen: nothing is
+    known about where it is yet). The stage controls stay usable on the right. Put widgets in .body"""
 
     def __init__(self, wizard):
+        self.wizard = wizard
         middle = wizard.card.master.master                # the middle column
-        window = middle.master
-        super().__init__(window, style='Window.TFrame')
+        super().__init__(middle.master, style='Window.TFrame')
         # Cover everything left of the stage controls. On the first start the columns are not laid
         # out yet, so follow the middle column whenever it gets its real place.
         fit = lambda event=None: self.winfo_exists() and self.place(
@@ -211,31 +193,111 @@ class StartScreen(ttk.Frame):
         fit()
         self.follow = middle.bind('<Configure>', fit, add='+')
         self.middle = middle
+        self.body = ttk.Frame(self, style='Window.TFrame')
+        self.body.place(relx=0.5, rely=0.45, anchor='center')
 
-        body = ttk.Frame(self, style='Window.TFrame')
-        body.place(relx=0.5, rely=0.45, anchor='center')
-        ttk.Label(body, text='Which sample is on the stage?', style='Title.TLabel').pack(side=tk.TOP, anchor='w')
-        s = wizard.map.sample
-        ttk.Label(body, text=f'Last time: {len(s["sets"])} sets, {s["cavity_rows"]} \u00D7 {s["cavity_columns"]} '
-                             'cavities each.' if wizard.map.layout else 'Set up the sample to begin.',
-                  style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[4, 22])
+    def destroy(self):
+        try:
+            self.middle.unbind('<Configure>', self.follow)
+        except tk.TclError:
+            pass                                          # the window is being closed
+        super().destroy()
+
+
+class NameScreen(WideScreen):
+    """A new sample: its name (so everyone can find their own sample on the start screen)."""
+
+    def __init__(self, wizard):
+        super().__init__(wizard)
+        body = self.body
+        ttk.Label(body, text='Name your sample', style='Title.TLabel').pack(side=tk.TOP, anchor='w')
+        ttk.Label(body, text='So you can find it on the start screen next time. For example: CVD3 pt11 (Chunchi)',
+                  style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[4, 18])
+        self.entry = ttk.Entry(body, width=44)
+        self.entry.pack(side=tk.TOP, anchor='w', ipady=4)
+        # Typing a name must not move the stage: leave out the window's arrow / + - keys here
+        self.entry.bindtags((str(self.entry), 'TEntry'))
+        self.entry.bind('<Return>', lambda event: wizard.after_name_page())
+        self.entry.focus_set()
+        self.message = ttk.Label(body, text='', style='Status.TLabel', foreground=ERROR, wraplength=420)
+        self.message.pack(side=tk.TOP, anchor='w', pady=[8, 0])
+        buttons = ttk.Frame(body, style='Window.TFrame')
+        buttons.pack(side=tk.TOP, anchor='w', pady=[14, 0])
+        ttk.Button(buttons, text='Continue', style='Accent.TButton', command=wizard.after_name_page).pack(
+            side=tk.LEFT, ipadx=30)
+        ttk.Button(buttons, text='Back', style='Link.TButton', command=wizard.show_start_page).pack(
+            side=tk.LEFT, padx=[20, 0])
+
+
+class StartScreen(WideScreen):
+    """The first thing you see: which sample is on the stage. Pick your saved sample from the list,
+    or set up a new one."""
+
+    def __init__(self, wizard):
+        super().__init__(wizard)
+        library = wizard.control.library
+        self.samples = library.samples()
+        body = self.body
+        if self.samples:
+            title, subtitle = 'Which sample is on the stage?', 'Choose yours, or set up a new one.'
+        else:
+            title, subtitle = 'Welcome', 'Set up your first sample. Next time it only takes 3 cavities.'
+        ttk.Label(body, text=title, style='Title.TLabel').pack(side=tk.TOP, anchor='w')
+        ttk.Label(body, text=subtitle, style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[4, 22])
         cards = ttk.Frame(body, style='Window.TFrame')
         cards.pack(side=tk.TOP, anchor='w')
-        if wizard.map.layout is not None:
-            ChoiceCard(cards, 'Same sample', 'Put on the stage again. Find 3 cavities; the rest is worked out.',
-                       draw_same_sample, wizard.choose_same, main=True).pack(side=tk.LEFT, padx=[0, 18])
-        ChoiceCard(cards, 'New sample', 'Tick its sets, choose the set size, find 5 cavities.',
-                   draw_new_sample, wizard.choose_new, main=wizard.map.layout is None).pack(side=tk.LEFT)
-        if wizard.map.points:
-            ttk.Button(body, text='Sample not moved: keep the saved positions', style='Link.TButton',
-                       command=wizard.close).pack(side=tk.TOP, anchor='w', pady=[18, 0])
+
+        inner = CARD_WIDTH - 48
+        if self.samples:
+            card = make_card_canvas(cards, 'Saved sample', draw_same_sample, main=True)
+            card.pack(side=tk.LEFT, padx=[0, 18])
+            self.choice = tk.StringVar(value=self.samples[0].name)
+            names = ttk.Combobox(card, textvariable=self.choice, values=[m.name for m in self.samples],
+                                 state='readonly', style='Card.TCombobox')
+            card.create_window(24, 160, window=names, anchor='nw', width=inner)
+            self.info = ttk.Label(card, text='', style='Card.TLabel', wraplength=inner, justify='left')
+            card.create_window(24, 196, window=self.info, anchor='nw', width=inner)
+            use = ttk.Button(card, text='Use this sample', style='Accent.TButton', command=self.use)
+            card.create_window(24, CARD_HEIGHT - 20, window=use, anchor='sw', width=inner)
+            names.bind('<<ComboboxSelected>>', lambda event: self.show_info())
+
+        card = make_card_canvas(cards, 'New sample', draw_new_sample, main=not self.samples)
+        card.pack(side=tk.LEFT)
+        text = ttk.Label(card, text='Give it a name, tick its sets, choose the set size, find 5 cavities.',
+                         style='Card.TLabel', wraplength=inner, justify='left')
+        card.create_window(24, 160, window=text, anchor='nw', width=inner)
+        new = ttk.Button(card, text='Set up a new sample', style='TButton' if self.samples else 'Accent.TButton',
+                         command=wizard.choose_new)
+        card.create_window(24, CARD_HEIGHT - 20, window=new, anchor='sw', width=inner)
+
+        # Only for the sample that was on the stage last time
+        self.keep = ttk.Button(body, text='Sample not moved since last time: keep its positions',
+                               style='Link.TButton', command=wizard.close)
+        if self.samples:
+            self.show_info()
+
+    def show_info(self):
+        sample = next(m for m in self.samples if m.name == self.choice.get())
+        s = sample.sample
+        used = f'  \u00B7  used {sample.last_used[:10]}' if sample.last_used else ''
+        if sample.layout is not None:
+            self.info.config(text=f'{len(s["sets"])} sets, {s["cavity_rows"]} \u00D7 {s["cavity_columns"]}{used}\n'
+                                  'Find 3 cavities; the rest is worked out.')
+        else:
+            self.info.config(text=f'Setup not finished{used}\nIt continues from ticking the sets.')
+        if sample is self.samples[0] and sample.points:
+            self.keep.pack(side=tk.TOP, anchor='w', pady=[18, 0])
+        else:
+            self.keep.pack_forget()
+
+    def use(self):
+        self.wizard.choose_saved(self.choice.get())
 
 
 class CalibrationWizard():
 
-    def __init__(self, parent: tk.Misc, control, on_close):
-        self.control = control            # the CavityControl
-        self.map = control.map
+    def __init__(self, parent: tk.Misc, control, on_close, new: bool = False):
+        self.control = control            # the CavityControl (control.map is the sample on the stage)
         self.on_close = on_close          # called when the setup is over (the main view comes back)
         self.steps = []
         self.step_index = 0
@@ -243,12 +305,17 @@ class CalibrationWizard():
         self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
         self.mode = 'new'                 # 'new' sample or the 'same' sample placed again
         self.page = None                  # which page is shown ('start' hides the map: nothing is known yet)
+        self.created = None               # a sample made on the name page (removed again if left empty)
         self.card = make_card(parent, '')
         self.outer = self.card.master
-        if self.map.configured:
-            self.show_start_page()
+        if new:
+            self.choose_new()
         else:
-            self.show_table_page()        # nothing set up yet: straight to a new sample
+            self.show_start_page()
+
+    @property
+    def map(self):
+        return self.control.map           # changes when another sample is chosen
 
     # ---------- small helpers ----------
     def close(self):
@@ -304,13 +371,25 @@ class CalibrationWizard():
     def show_start_page(self):
         self.clear()
         self.set_target(None)
+        self.forget_empty_new_sample()
+        self.leave_start_page()
         self.show_page('start')
         self.start_screen = StartScreen(self)
 
+    def forget_empty_new_sample(self):
+        """A sample that was named but never set up (you went back): do not keep it in the list."""
+        sample = self.created
+        if sample is not None and not sample.configured and not sample.points and sample.path \
+                and os.path.exists(sample.path):
+            os.remove(sample.path)
+            last = self.control.library.last()
+            self.control.map = last if last is not None else self.control.map
+        self.created = None
+
     def leave_start_page(self):
+        """Take away the wide page (start screen or name page) if one is shown."""
         screen = getattr(self, 'start_screen', None)
         if screen is not None:
-            screen.middle.unbind('<Configure>', screen.follow)
             screen.destroy()
             self.start_screen = None
 
@@ -319,6 +398,16 @@ class CalibrationWizard():
         backup = self.map.start_over(keep_layout=keep_layout)
         self.note = f'Old positions were put aside in {os.path.basename(backup)}.' if backup else ''
         self.control.redraw()
+
+    def choose_saved(self, name: str):
+        """A saved sample: find 3 cavities (or, if its setup was never finished, continue it)."""
+        self.control.open_sample(name)
+        if self.map.layout is not None:
+            self.choose_same()
+        else:
+            self.leave_start_page()
+            self.mode = 'new'
+            self.show_table_page()
 
     def choose_same(self):
         self.leave_start_page()
@@ -331,10 +420,27 @@ class CalibrationWizard():
 
     def choose_new(self):
         self.leave_start_page()
+        self.show_name_page()
+
+    # ---------- a new sample: its name ----------
+    def show_name_page(self):
+        self.clear()
+        self.set_target(None)
+        self.leave_start_page()
+        self.show_page('name')
+        self.start_screen = self.name_screen = NameScreen(self)
+
+    def after_name_page(self):
+        problem = self.control.new_sample(self.name_screen.entry.get())
+        if problem:
+            self.name_screen.message.config(text=problem)
+            return
+        self.leave_start_page()
+        self.created = self.map
         self.mode = 'new'
         self.page = 'table'
         self.control.redraw_map()
-        self.show_table_page()            # the old positions are put aside after the set size page
+        self.show_table_page()
 
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):
@@ -347,8 +453,7 @@ class CalibrationWizard():
         self.tile_map.pack(side=tk.TOP, anchor='w')
         self.ticks = self.tile_map.vars
         self.table_message = self.text('', pady=(10, 0))
-        buttons = [('Back', self.show_start_page, tk.LEFT)] if self.map.configured else []
-        self.footer('Continue', self.after_table_page, buttons)
+        self.footer('Continue', self.after_table_page, [('Back', self.show_start_page, tk.LEFT)])
 
     def after_table_page(self):
         sets = [set_name_at(row, column) for (row, column), var in self.ticks.items() if var.get()]

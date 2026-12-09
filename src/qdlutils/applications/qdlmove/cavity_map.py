@@ -4,8 +4,10 @@ The sample is a grid of SETS (named 11, 12, 21, ... : first digit = how far down
 how far across). Every set is a grid of CAVITIES (row letter A, B, C, D and column number
 1, 2, 3 ... 12). So 11A02 = set 11, row A, column 2.
 
-What is stored (file cavities.yaml): which sets exist, and for every cavity you saved,
-the stage position x, y (micros, in um) and z (piezo, in um).
+What is stored: one file per sample (folder cavity_samples, in the folder you start the program
+from), named after the sample. In it: the sample's name, when it was last used, which sets exist,
+for every cavity you saved the stage position x, y (micros, in um) and z (piezo, in um), and the
+sample's layout (see 5).
 
 How a position is worked out:
   1. The stage position of a cavity is a straight-line formula of five numbers:
@@ -23,12 +25,13 @@ How a position is worked out:
      With 3 or more saved z values we fit a plane  z = z0 + a*x + b*y.
   5. The SAME sample on another day: it sits somewhere else on the stage, turned by another angle,
      but the sample itself has not changed. So the five numbers of the last good fit are kept (the
-     "layout", in cavities.yaml), and only the turn and the shift are found again: from 2 saved
+     "layout", in the sample's file), and only the turn and the shift are found again: from 2 saved
      cavities (1 cavity gives the shift only, keeping last time's angle). Positions that do not
      match the layout (closer or farther apart than they should be) are reported.
 """
 import math
 import os
+import re
 import shutil
 from datetime import datetime
 
@@ -84,8 +87,10 @@ def set_name_at(table_row: int, table_column: int) -> str:
 
 class CavityMap:
 
-    def __init__(self, path: str):
-        self.path = path
+    def __init__(self, path: str = None):
+        self.path = path              # None: not kept in a file (no sample chosen yet)
+        self.name = os.path.splitext(os.path.basename(path))[0] if path else ''
+        self.last_used = ''           # date and time, e.g. '2026-12-09 14:30'
         self.sample = dict(DEFAULT_SAMPLE)
         self.configured = False   # True once the shape of a set was chosen (and saved in the file)
         self.points = {}      # (set name, row letter, column) -> {'x': .., 'y': .., 'z': .. or None}
@@ -97,11 +102,15 @@ class CavityMap:
         self.sample = dict(DEFAULT_SAMPLE)
         self.points = {}
         self.layout = None
+        if not self.path:
+            return
         try:
             with open(self.path, 'r') as f:
                 data = yaml.safe_load(f) or {}
         except FileNotFoundError:
             return
+        self.name = str(data.get('name') or self.name)
+        self.last_used = str(data.get('last_used') or '')
         saved = data.get('sample') or {}
         self.configured = 'sets' in saved
         self.sample.update({k: v for k, v in saved.items() if k in ('sets', 'cavity_rows', 'cavity_columns')})
@@ -118,9 +127,11 @@ class CavityMap:
     def save(self) -> None:
         self.remember_layout()
         records = [{'set': s, 'row': r, 'col': c, **v} for (s, r, c), v in sorted(self.points.items())]
-        data = {'sample': self.sample, 'points': records}
+        data = {'name': self.name, 'last_used': self.last_used, 'sample': self.sample, 'points': records}
         if self.layout:
             data['layout'] = self.layout
+        if not self.path:
+            return
         with open(self.path, 'w') as f:
             yaml.safe_dump(data, f, sort_keys=False, default_flow_style=None)
 
@@ -204,15 +215,22 @@ class CavityMap:
         so keep its layout. The old file is copied first, next to it, with the date and time in its name.
         Returns that file's name, or None if nothing was saved."""
         backup = None
-        if self.points and os.path.exists(self.path):
-            base, extension = os.path.splitext(self.path)
-            backup = f'{base}.before-{datetime.now():%Y%m%d-%H%M%S}{extension}'
+        if self.points and self.path and os.path.exists(self.path):
+            folder, file_name = os.path.split(self.path)
+            base, extension = os.path.splitext(file_name)
+            os.makedirs(os.path.join(folder, 'old'), exist_ok=True)
+            backup = os.path.join(folder, 'old', f'{base}.before-{datetime.now():%Y%m%d-%H%M%S}{extension}')
             shutil.copyfile(self.path, backup)
         self.points = {}
         if not keep_layout:
             self.layout = None
         self.save()
         return backup
+
+    def mark_used(self) -> None:
+        """Remember that this sample is the one on the stage now (the newest is offered first)."""
+        self.last_used = f'{datetime.now():%Y-%m-%d %H:%M:%S.%f}'      # sortable; the screen shows the date
+        self.save()
 
     def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None) -> None:
         self.points[(set_name, row, column)] = {'x': float(x), 'y': float(y),
@@ -415,3 +433,56 @@ class CavityMap:
         x, y = x + dx, y + dy
         z = self.guess_z(x, y)
         return x, y, z, 'guessed', f'{name}: guess. Fine tune, then Save here.'
+
+
+# ---------- several samples (shared by everyone in the lab) ----------
+SAMPLES_FOLDER = 'cavity_samples'     # in the folder you start the program from
+OLD_FILE = 'cavities.yaml'            # where the one sample used to be kept (taken in once, see below)
+
+
+class SampleLibrary:
+    """The saved samples: one file per sample in SAMPLES_FOLDER, named after the sample.
+    Old copies (from starting a sample over) are in its 'old' folder and are not samples."""
+
+    def __init__(self, folder: str = SAMPLES_FOLDER, old_file: str = OLD_FILE):
+        self.folder = folder
+        os.makedirs(folder, exist_ok=True)
+        # The program used to keep one sample in cavities.yaml: take it in as a named sample, once.
+        if old_file and os.path.exists(old_file) and not self.samples():
+            sample = CavityMap(old_file)
+            sample.path, sample.name = self.path_for('Imported sample'), 'Imported sample'
+            sample.save()
+
+    def path_for(self, name: str) -> str:
+        safe = re.sub(r'[^\w .-]+', '_', name).strip(' .') or 'sample'
+        return os.path.join(self.folder, safe + '.yaml')
+
+    def samples(self):
+        """All saved samples, the one used most recently first."""
+        found = [CavityMap(os.path.join(self.folder, f)) for f in sorted(os.listdir(self.folder))
+                 if f.endswith('.yaml')]
+        return sorted(found, key=lambda m: m.last_used, reverse=True)
+
+    def names(self):
+        return [m.name for m in self.samples()]
+
+    def last(self):
+        """The sample used most recently (the one on the stage last time), or None."""
+        samples = self.samples()
+        return samples[0] if samples else None
+
+    def open(self, name: str):
+        for m in self.samples():
+            if m.name == name:
+                return m
+        return None
+
+    def create(self, name: str):
+        """A new, empty sample with this name. None if the name is taken (or empty)."""
+        name = name.strip()
+        if not name or os.path.exists(self.path_for(name)) or name in self.names():
+            return None
+        m = CavityMap()
+        m.path, m.name = self.path_for(name), name
+        m.mark_used()
+        return m

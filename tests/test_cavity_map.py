@@ -3,7 +3,8 @@ import math
 import os
 import tempfile
 
-from qdlutils.applications.qdlmove.cavity_map import CavityMap, row_number, set_indices, set_name_at, table_position
+from qdlutils.applications.qdlmove.cavity_map import (CavityMap, SampleLibrary, row_number, set_indices, set_name_at,
+                                                      table_position)
 
 # A made-up sample for testing only: 5 x 2 sets, rotated by 2.5 degrees.
 ANGLE = math.radians(2.5)
@@ -287,6 +288,35 @@ def test_new_sample_forgets_the_layout():
         save_true(m, *key)
     m.start_over(keep_layout=False)
     assert m.layout is None and m.lookup('42', 'C', 5)[3] is None
+
+
+def test_several_people_keep_their_own_samples():
+    folder = os.path.join(tempfile.mkdtemp(), 'samples')
+    library = SampleLibrary(folder, old_file=None)
+    assert library.samples() == [] and library.last() is None
+    alice = library.create('Alice diamond')
+    for key in CALIBRATION:
+        save_true(alice, *key)
+    bob = library.create('Bob / sample 2')                       # odd characters are fine in a name
+    assert library.create('Alice diamond') is None               # names are unique
+    assert library.create('  ') is None
+    bob.mark_used()
+    assert library.names()[0] == 'Bob / sample 2'                 # the most recent first
+    again = SampleLibrary(folder, old_file=None).open('Alice diamond')   # another day
+    assert again.name == 'Alice diamond' and again.layout is not None and len(again.points) == len(CALIBRATION)
+    again.start_over(keep_layout=True)                           # old copies go to 'old', not into the list
+    assert sorted(library.names()) == ['Alice diamond', 'Bob / sample 2']
+
+
+def test_the_old_single_file_is_taken_in_once():
+    folder = tempfile.mkdtemp()
+    old = os.path.join(folder, 'cavities.yaml')
+    m = CavityMap(old)
+    for key in CALIBRATION:
+        save_true(m, *key)
+    library = SampleLibrary(os.path.join(folder, 'samples'), old_file=old)
+    assert library.names() == ['Imported sample'] and len(library.open('Imported sample').points) == len(CALIBRATION)
+    assert SampleLibrary(os.path.join(folder, 'samples'), old_file=old).names() == ['Imported sample']   # once
 
 
 if __name__ == '__main__':
