@@ -16,7 +16,7 @@ from qdlutils.applications.qdlmove.style import (ACCENT, BG, ERROR, HOVER, RAISE
 
 TEXT_WIDTH = 240                          # long lines wrap at this width (pixels)
 TILE, TILE_GAP = 24, 5                    # the tiles of the sets table (pixels)
-MAX_LINES, MAX_NUMBERS = 8, 16            # the biggest set the size picker can describe
+MAX_LINES, MAX_NUMBERS = 6, 15            # the biggest set the size picker can describe (samples so far: 3 x 8 to 5 x 13)
 SIZE_TILE, SIZE_GAP = 13, 3               # the tiles of the size picker (pixels)
 
 
