@@ -53,7 +53,8 @@ def apply_style(root: tk.Misc) -> None:
     FONTS['bold'] = tkfont.Font(family=family, size=12, weight='bold')
     FONTS['small'] = tkfont.Font(family=family, size=10)
     FONTS['big'] = tkfont.Font(family=family, size=15, weight='bold')
-    FONTS['number'] = tkfont.Font(family=family, size=21)          # the position numbers
+    FONTS['number'] = tkfont.Font(family=family, size=18)          # the position numbers
+    FONTS['heading'] = tkfont.Font(family=family, size=11, weight='bold')   # the three column headings
     FONTS['title'] = tkfont.Font(family=family, size=20, weight='bold')
 
     s = ttk.Style(root)
@@ -65,6 +66,7 @@ def apply_style(root: tk.Misc) -> None:
     # Frames and text
     s.configure('Window.TFrame', background=BG)
     s.configure('Card.TFrame', background=BG)
+    s.configure('Heading.TLabel', background=BG, foreground=MUTED, font=FONTS['heading'])
     s.configure('Section.TLabel', background=BG, foreground=TEXT, font=FONTS['bold'])
     s.configure('Muted.TLabel', background=BG, foreground=MUTED, font=FONTS['small'])
     s.configure('Axis.TLabel', background=BG, foreground=MUTED, font=FONTS['bold'])
@@ -94,7 +96,7 @@ def apply_style(root: tk.Misc) -> None:
     s.map('CellSelected.TButton', background=[('active', ACCENT_HOVER)])
 
     # Boxes you type in: filled, no outline; a thin accent outline only while typing
-    s.configure('TEntry', fieldbackground=RAISED, foreground=TEXT, insertcolor=TEXT, padding=(8, 6),
+    s.configure('TEntry', fieldbackground=RAISED, foreground=TEXT, insertcolor=TEXT, padding=(8, 4),
                 bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
     s.map('TEntry', bordercolor=[('focus', ACCENT)], lightcolor=[('focus', ACCENT)],
           darkcolor=[('focus', ACCENT)], fieldbackground=[('readonly', RAISED)])
@@ -120,7 +122,7 @@ def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):
 def make_card(parent: tk.Misc, title: str) -> ttk.Frame:
     """A titled group. Returns the inner frame; put your widgets in it. (No box is drawn.)"""
     outer = ttk.Frame(parent, style='Window.TFrame')
-    outer.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 22])
+    outer.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=[0, 24])
     if title:
         ttk.Label(outer, text=title, style='Section.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 8])
     card = ttk.Frame(outer, style='Card.TFrame')

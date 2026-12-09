@@ -23,12 +23,16 @@ class PositionControllerApplicationView():
 
         frame = ttk.Frame(main_window, style='Window.TFrame')
         frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=16, pady=16)
+        # Three columns, each with the same kind of heading so the window reads left to right:
+        # where to go (cavities), the stage you can also move by hand, and where you are (the map).
         left = ttk.Frame(frame, style='Window.TFrame')       # the cavities
-        left.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[0, 16])
+        left.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[0, 32])
         right = ttk.Frame(frame, style='Window.TFrame')      # the stage axes
         right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor='n')
         self.map_frame = ttk.Frame(frame, style='Window.TFrame')   # the live map of the sample
-        self.map_frame.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[24, 0])
+        self.map_frame.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[32, 0])
+        for column, heading in ((left, 'Cavities'), (right, 'Stage'), (self.map_frame, 'Map')):
+            ttk.Label(column, text=heading, style='Heading.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 14])
 
         # ===============================================================================
         # Edit here to add more controllers
@@ -110,18 +114,18 @@ class AxisPanelView():
 
             readout = ReadoutLabel(self.base_frame)
             readout.insert(0, 0)
-            readout.grid(row=number, column=1, padx=[0, 20], pady=4)
+            readout.grid(row=number, column=1, padx=[0, 20], pady=3)
 
             set_entry = ttk.Entry(self.base_frame, width=10, justify='right')
             set_entry.insert(0, 0)
-            set_entry.grid(row=number, column=2, padx=6, pady=4)
+            set_entry.grid(row=number, column=2, padx=6, pady=3)
 
             set_button = ttk.Button(self.base_frame, text='Set', style='Quiet.TButton', width=4)
-            set_button.grid(row=number, column=3, padx=[0, 10], pady=4)
+            set_button.grid(row=number, column=3, padx=[0, 10], pady=3)
 
             step_entry = ttk.Entry(self.base_frame, width=6, justify='right')
             step_entry.insert(0, DEFAULT_STEP_UM)
-            step_entry.grid(row=number, column=4, padx=6, pady=4)
+            step_entry.grid(row=number, column=4, padx=6, pady=3)
 
             # The controllers in main.py look the widgets up by these names
             axis = number - 1                      # axis 1, 2, 3 (the rows start at 2)

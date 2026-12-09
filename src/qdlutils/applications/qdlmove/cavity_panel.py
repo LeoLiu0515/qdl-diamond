@@ -114,6 +114,7 @@ class CavityControl():
         self.gui.save_button.config(command=self.save_here)
         self.gui.calibrate_button.config(command=self.calibrate)
         self.redraw(self.map.set_names()[0])
+        self.gui.status.config(text='Click a cavity to go there. Blue = saved.')       # a first hint
         if not self.map.configured:
             self.calibrate()              # first start: begin with the setup
 

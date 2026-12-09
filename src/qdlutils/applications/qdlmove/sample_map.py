@@ -25,7 +25,7 @@ class SampleMap:
 
     def __init__(self, parent: tk.Misc, control):
         self.control = control            # the CavityControl: it has the cavity map and knows where the stage is
-        self.card = make_card(parent, 'Map')
+        self.card = make_card(parent, '')
         self.canvas = tk.Canvas(self.card, width=WIDTH, height=HEIGHT, bg=BG, highlightthickness=0)
         self.canvas.pack(side=tk.TOP)
         self.where = ttk.Label(self.card, text='', style='Section.TLabel')
