@@ -319,6 +319,31 @@ def test_the_old_single_file_is_taken_in_once():
     assert SampleLibrary(os.path.join(folder, 'samples'), old_file=old).names() == ['Imported sample']   # once
 
 
+def test_the_user_chooses_the_reference_cavities_and_is_told_what_is_missing():
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    assert m.reference_minimum(False) == 5 and m.reference_minimum(True) == 2
+    status = lambda keys, same=False: m.reference_status(keys, same)
+    assert status([]) == (False, 'first', '')
+    assert status([('11', 'A', 1)])[:2] == (False, 'set')                          # one set so far: another set
+    assert status([('11', 'A', 1), ('21', 'B', 2)])[:2] == (False, 'line')         # two sets: a third, not in line
+    assert status([('11', 'A', 1), ('21', 'A', 1), ('31', 'A', 1)])[:2] == (False, 'line')       # sets in one line
+    assert status([('11', 'A', 1), ('22', 'A', 1), ('51', 'A', 1)])[:2] == (False, 'cell')       # same cell everywhere
+    five_in_one_set = [('11', 'A', 1), ('11', 'B', 2), ('11', 'C', 3), ('11', 'D', 4), ('11', 'A', 5)]
+    assert status(five_in_one_set)[:2] == (False, 'set')                           # enough numbers but only one set
+    # any spread of five is enough, they do not have to be the farthest apart
+    assert status([('21', 'A', 1), ('32', 'B', 3), ('42', 'A', 7), ('31', 'D', 9), ('41', 'C', 4)])[0]
+    assert status([('11', 'A', 1), ('22', 'A', 1), ('51', 'A', 1), ('11', 'A', 12), ('11', 'D', 1)])[0]
+    # the same sample put back: its layout is known, two cavities far enough apart are enough
+    for key in CALIBRATION:
+        save_true(m, *key)
+    assert m.layout is not None
+    assert status([], True)[:2] == (False, 'first') and status([('11', 'A', 1)], True)[:2] == (False, 'far')
+    enough, missing, problem = status([('11', 'A', 1), ('11', 'A', 2)], True)         # 20 um apart: no rotation
+    assert not enough and 'close' in problem
+    assert status([('11', 'A', 1), ('52', 'A', 1)], True) == (True, '', '')
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

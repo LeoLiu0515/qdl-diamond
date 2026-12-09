@@ -373,6 +373,56 @@ class CavityMap:
             return None
         return self._vectors()[0]
 
+    # ---------- choosing the reference cavities ----------
+    def reference_minimum(self, same_sample: bool) -> int:
+        """How many reference cavities are needed at least: 2 for the same sample put on the stage
+        again (its layout is known: only the shift and the turn are missing), else one for every
+        number the sample's formula has (5 for the usual sample)."""
+        return 2 if same_sample else len(self._used())
+
+    def reference_status(self, keys, same_sample: bool):
+        """What the cavities found so far (a list of (set, row, column)) can do.
+        Returns (enough, what is missing, problem):
+          enough       True when they are enough to set the sample up
+          what is missing  a code for the next cavity to look for (shown to the user):
+                       'first' (nothing yet), 'far' (far from the first), 'set' (another set),
+                       'line' (not in line with the sets used), 'cell' (another number or line), 'any'
+          problem      a short message when the ones found cannot work, or ''
+        The user chooses the cavities freely; this says only if they are enough and, if not, what is missing."""
+        keys = list(dict.fromkeys(keys))
+        if same_sample:
+            if not keys:
+                return False, 'first', ''
+            if len(keys) < 2:
+                return False, 'far', ''
+            old = self.layout
+            vectors = [old[k] for k in LAYOUT_KEYS] if old else None
+            if vectors is None:
+                return len(keys) >= 2, '', ''
+            places = [self.predict(vectors, k) for k in keys]
+            span = max(float(np.linalg.norm(a - b)) for a in places for b in places)
+            if span < MIN_SPAN_UM:
+                return False, 'far', 'Too close together to tell the rotation.'
+            return True, '', ''
+        if not keys:
+            return False, 'first', ''
+        used = self._used()
+        A = np.array([self._features(k)[used] for k in keys])
+        if len(keys) >= len(used) and np.linalg.matrix_rank(A) == len(used):
+            return True, '', ''
+        # which kind of cavity is missing? The sets (features 1, 2) and the cavities inside a set
+        # (features 3, 4) each need to vary, and the sets must not all lie in one line.
+        for group, code in (((1, 2), 'set'), ((3, 4), 'cell')):
+            wanted = [f for f in group if f in used]
+            if not wanted:
+                continue
+            columns = [0] + [used.index(f) for f in wanted]
+            if np.linalg.matrix_rank(A[:, columns]) < len(columns):
+                if code == 'set' and len({set_indices(k[0]) for k in keys}) >= 2:
+                    return False, 'line', ''
+                return False, code, ''
+        return False, 'any', ''
+
     # ---------- guessing z from the tilted surface ----------
     def guess_z(self, x: float, y: float):
         """z at (x, y): plane fit if 3+ saved z values, nearest saved z if fewer, None if none."""

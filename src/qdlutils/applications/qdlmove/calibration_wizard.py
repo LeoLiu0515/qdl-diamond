@@ -2,13 +2,16 @@
 
 Start page (when a sample was set up before):
     Same sample     the sample from last time, put on the stage again (somewhere else, turned by
-                    another angle): find 3 cavities, everything else is worked out from its layout.
-    New sample      tick the sets, choose the set size, find 5 cavities.
+                    another angle): its layout is known, only the shift and the turn are missing.
+    New sample      name it, tick the sets, choose the set size.
     Keep positions  the sample has not been moved: use the saved positions as they are.
-The first time (nothing set up yet) the setup starts at "tick the sets".
+The first time (nothing set up yet) the setup starts at the name page.
 
-The program picks by itself which cavities to find (the sets farthest apart) and shows one page per
-position. The cavity to find is marked on the map; the map and the stage controls stay in the window.
+Then you choose the reference cavities yourself, one at a time: "Reference point 1": click a cavity on
+the map (one you can reach), centre on it with the stage, save; then "Reference point 2", and so on.
+The program says how many are needed (5 for a new sample, 2 for the same sample put back) and what
+kind to pick next (for example another set); when there are enough, Finish. Until then the map is
+only a schematic. The map and the stage controls stay in the window the whole time.
 """
 import math
 import os
@@ -27,8 +30,19 @@ MAX_LINES, MAX_NUMBERS = 6, 15            # the biggest set the size picker can 
 SIZE_TILE, SIZE_GAP = 13, 3               # the tiles of the size picker (pixels)
 
 
+MISSING_TEXT = {                       # what to click next, by the code reference_status gives
+    'first': 'Click a cavity on the map. Far apart is more accurate.',
+    'far': 'Click a cavity far from the first.',
+    'set': 'Click a cavity in a different set.',
+    'line': 'Click a cavity in another set, not in line with the others.',
+    'cell': 'Click a cavity with a different number or line.',
+    'any': 'Click another cavity.',
+}
+
+
 def make_steps(cavity_map):
-    """The list of (set, row, column, what-it-is) to visit."""
+    """A good choice of reference cavities (the sets farthest apart and two inside one set), as a list of
+    (set, row, column, what-it-is). The setup no longer uses it: the user chooses; kept as a suggestion."""
     anchors = cavity_map.anchor_sets()
     row, column = cavity_map.first_cavity()
     steps = [(name, row, column, 'set') for name in anchors]
@@ -282,8 +296,6 @@ class CalibrationWizard():
     def __init__(self, parent: tk.Misc, control, on_close, new: bool = False):
         self.control = control            # the CavityControl (control.map is the sample on the stage)
         self.on_close = on_close          # called when the setup is over (the main view comes back)
-        self.steps = []
-        self.step_index = 0
         self.target = None                # (set, row, column) to find on the page shown (None on other pages)
         self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
         self.mode = 'new'                 # 'new' sample or the 'same' sample placed again
@@ -337,13 +349,20 @@ class CalibrationWizard():
 
     # ---------- the map, during the setup ----------
     def can_pick(self, key) -> bool:
-        """On a step page, another cavity of the same set can be picked on the map."""
-        return self.target is not None and key[0] == self.target[0]
+        """While reference cavities are chosen, any cavity of the map can be clicked."""
+        return self.page == 'steps'
 
     def pick(self, key):
-        if self.can_pick(key):
-            self.set_target(key)
-            self.heading.config(text=display_name(*key))
+        """A click on the map: this is the next reference cavity (or another one instead of the one chosen)."""
+        if not self.can_pick(key):
+            return
+        self.set_target(key)
+        # If the layout is known (the same sample, or enough cavities found already) the stage goes
+        # near it, so only the fine-tuning is left.
+        x, y, z, kind, _ = self.map.lookup(*key)
+        if kind in ('guessed', 'saved'):
+            self.control.move_stage(x, y, z)
+        self.show_locate_page()
 
     # ---------- the start page ----------
     def show_page(self, page: str):
@@ -397,9 +416,7 @@ class CalibrationWizard():
         self.mode = 'same'
         self.page = 'steps'
         self.put_aside(keep_layout=True)
-        self.steps = [(name, *self.map.first_cavity(), 'set') for name in self.map.anchor_sets()]
-        self.step_index = 0
-        self.show_step_page()
+        self.show_choose_page()
 
     def choose_new(self):
         self.leave_start_page()
@@ -468,84 +485,74 @@ class CalibrationWizard():
         # Start from nothing: positions saved before (another time the sample was on the stage) would be
         # mixed up with the new ones. They are kept in a copy of the file, in case they are wanted back.
         self.put_aside(keep_layout=False)
-        self.steps = make_steps(self.map)
-        self.step_index = 0
-        self.show_step_page()
+        self.show_choose_page()
 
-    # ---------- one page per position to find ----------
-    def show_step_page(self):
+    # ---------- the reference cavities, one at a time ----------
+    def found(self) -> int:
+        """How many reference cavities are saved so far."""
+        return len(self.map.points)
+
+    def show_choose_page(self):
+        """"Reference point k": click a cavity on the map."""
         self.clear()
-        if self.step_index >= len(self.steps):
-            self.show_done_page()
-            return
-        set_name, row, column, kind = self.steps[self.step_index]
-        self.show_page('steps')            # the map is a schematic with the cavity to find marked
+        self.set_target(None)
+        self.show_page('steps')            # the map is a schematic: any cavity can be clicked
+        same = self.mode == 'same'
+        keys = list(self.map.points)
+        enough, missing, problem = self.map.reference_status(keys, same)
+        self.text(f'Reference point {len(keys) + 1}', 'Title.TLabel', pady=(0, 2))
+        if enough:
+            self.text(f'{len(keys)} found, enough', 'Muted.TLabel', pady=(0, 14))
+            self.text('Finish, or click another cavity for more accuracy.', pady=(0, 6))
+        else:
+            self.text(f'At least {self.map.reference_minimum(same)}', 'Muted.TLabel', pady=(0, 14))
+            self.text(MISSING_TEXT.get(missing, MISSING_TEXT['any']), pady=(0, 6))
+        if problem:
+            self.text(problem, pady=(0, 6)).config(foreground=ERROR)
+        if enough:
+            self.footer('Finish', self.show_done_page, [])
+        elif not keys:
+            row = ttk.Frame(self.card, style='Card.TFrame')
+            row.pack(side=tk.TOP, fill=tk.X, pady=[14, 0])
+            ttk.Button(row, text='Back', style='Link.TButton',
+                       command=self.show_start_page if same else self.show_size_page).pack(side=tk.LEFT)
 
-        self.text(f'Step {self.step_index + 1} of {len(self.steps)}', 'Muted.TLabel', pady=(0, 2))
-        self.heading = self.text('', 'Hero.TLabel', pady=(0, 4))
-        self.set_target((set_name, row, column))
-        self.heading.config(text=display_name(*self.target))
+    def show_locate_page(self):
+        """The cavity that was clicked: centre on it with the stage, then save."""
+        self.clear()
+        key = self.target
+        saved_before = self.map.is_saved(*key)
+        self.text('Measure again' if saved_before else f'Reference point {self.found() + 1}', 'Muted.TLabel', pady=(0, 2))
+        self.text(display_name(*key), 'Hero.TLabel', pady=(0, 4))
         self.text('Centre on the signal, then save.', pady=(0, 6))
-        self.step_message = self.text(self.map.fit_problem() or '', pady=(0, 0))   # e.g. a set size that cannot be right
+        self.step_message = self.text('', pady=(0, 0))
         self.step_message.config(foreground=ERROR)
-        self.footer('Save position', self.save_step, [('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)])
+        self.footer('Save position', self.save_step, [('Choose another', self.show_choose_page, tk.LEFT)])
 
     def save_step(self):
         if not self.control.save_cavity(*self.target):
             self.step_message.config(text=self.control.last_message)       # not saved: stay on this page
             return
-        self.next_step()
-
-    def next_step(self):
-        previous_kind = self.steps[self.step_index][3]
-        self.step_index += 1
-        self.note = ''
-        # Same sample: after the first cavity the layout says roughly where the next one is
-        # (after two, exactly), so the stage is brought there; only fine-tuning is left.
-        if self.mode == 'same' and self.step_index < len(self.steps) and self.map.points:
-            next_set, next_row, next_column, _ = self.steps[self.step_index]
-            x, y, z, kind, _ = self.map.lookup(next_set, next_row, next_column)
-            if kind == 'guessed' and not self.control.move_stage(x, y, z):
-                self.note = f'Moved close to {display_name(next_set, next_row, next_column)}. Fine-tune, then save.'
-        # After the sets are done, bring the stage back to the first cavity, so that finding the
-        # cavities inside that set starts from there.
-        if self.step_index < len(self.steps) and self.steps[self.step_index][3] == 'inside' \
-                and previous_kind == 'set':
-            first_set, first_row, first_column, _ = self.steps[0]
-            if self.control.go_to_saved(first_set, first_row, first_column):
-                self.note = f'Moved back to {display_name(first_set, first_row, first_column)}.'
-        self.show_step_page()
-
-    def back(self):
-        if self.step_index == 0:
-            self.show_start_page() if self.mode == 'same' else self.show_size_page()
-        else:
-            self.step_index -= 1
-            self.show_step_page()
+        self.show_choose_page()
 
     def show_done_page(self):
         self.clear()
         self.set_target(None)
         problem = self.map.fit_problem() or (
-            'Some steps were skipped.' if self.map.model_vectors() is None else None)
+            'Not enough positions yet.' if self.map.model_vectors() is None else None)
         self.show_page('problem' if problem else 'done')     # all found: the exact map (if it is usable)
         if problem:
-            # Not usable yet: say why, and the main button does the setup again (clicking a cavity
-            # would not go anywhere, because nothing can be worked out from these positions)
+            # Not usable yet: say why. The main button adds more cavities; nothing could be worked
+            # out from these positions, so clicking a cavity would not go anywhere.
             self.text("Can't use these positions", 'Title.TLabel', pady=(0, 8))
             self.text(problem, pady=(0, 6)).config(foreground=ERROR)
-            self.footer('Find the cavities again', self.redo, [('Back', self.back, tk.LEFT),
-                                                                ('Close', self.close, tk.RIGHT)])
+            self.footer('Add more cavities', self.show_choose_page, [('Start again', self.redo, tk.LEFT),
+                                                                      ('Close', self.close, tk.RIGHT)])
             return
         self.text('Done', 'Hero.TLabel', pady=(0, 6))
-        self.footer('Start', self.close, [('Back', self.back, tk.LEFT)])
+        self.footer('Start', self.close, [('Back', self.show_choose_page, tk.LEFT)])
 
     def redo(self):
-        """The same sample, the cavities again from the first one (the positions found so far are put aside)."""
-        if self.mode == 'same':
-            self.choose_same()
-            return
-        self.put_aside(keep_layout=False)
-        self.steps = make_steps(self.map)
-        self.step_index = 0
-        self.show_step_page()
+        """Start the reference cavities again from the first (the positions found so far are put aside)."""
+        self.put_aside(keep_layout=(self.mode == 'same'))
+        self.show_choose_page()
