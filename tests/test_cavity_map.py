@@ -193,6 +193,19 @@ def test_saving_without_moving_the_stage_is_noticed():
     assert m.fit_problem() is not None and m.model_vectors() is None
 
 
+def test_a_set_size_that_would_make_sets_overlap_is_noticed():
+    from qdlutils.applications.qdlmove.calibration_wizard import make_steps
+    m = new_map()
+    m.set_sample(['11', '21', '22', '31', '32', '41', '42', '51', '52'])
+    m.set_cavity_size(4, 16)                 # 16 cavities, 20 um apart, fit in the 400 um between sets
+    for s_, r_, c_, _ in make_steps(m):
+        save_true(m, s_, r_, c_)
+    assert m.fit_problem() is None
+    m.set_cavity_size(4, 21)                 # 21 cavities would be 400 um long: longer than the step to the next set
+    assert 'overlap' in m.fit_problem()
+    assert m.model_vectors() is None         # the map does not draw sets on top of each other
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

@@ -206,7 +206,7 @@ class CalibrationWizard():
         self.clear()
         self.set_target(None)
         self.text('Setup', 'Muted.TLabel', pady=(0, 2))
-        self.text('Click the last cavity of a set', 'Title.TLabel', pady=(0, 14))
+        self.text('Set size', 'Title.TLabel', pady=(0, 14))
         s = self.map.sample
         self.size = [s['cavity_rows'], s['cavity_columns']]
         self.size_picker = SizePicker(self.card, self.size[0], self.size[1], self.size_changed)
@@ -242,7 +242,7 @@ class CalibrationWizard():
         self.text("Can't find it? Click another one in the same set.", 'Muted.TLabel', pady=(0, 6))
         if self.note:
             self.text(self.note, 'Muted.TLabel', pady=(0, 6))
-        self.step_message = self.text('', pady=(0, 0))
+        self.step_message = self.text(self.map.fit_problem() or '', pady=(0, 0))   # e.g. a set size that cannot be right
         self.step_message.config(foreground=ERROR)
         self.footer('Save position', self.save_step, [('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)])
 

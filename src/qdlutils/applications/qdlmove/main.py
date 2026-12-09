@@ -185,6 +185,9 @@ class PositionControllerApplication():
         '''
         # Set the title of the app window
         self.root.title(APP_TITLE)
+        # The window can be made bigger but never smaller than everything in it (nothing gets cut off)
+        self.root.update_idletasks()
+        self.root.minsize(self.root.winfo_reqwidth(), self.root.winfo_reqheight())
         # Display the window (not in task bar)
         self.root.deiconify()
         # Launch the main loop if root

@@ -241,6 +241,15 @@ class CavityMap:
             if abs(angle - 90.0) > MAX_SKEW_DEG:
                 return ('The saved positions do not form a regular grid. '
                         'One of them is probably in the wrong place: check them or run Calibrate again.')
+        # A set must fit between its neighbours: if it is longer than the step to the next set, the
+        # set size is wrong (or a position is), because sets on a real sample never overlap.
+        lines, numbers = len(self.row_letters()), len(self.columns())
+        for set_feature, set_step, cavity_feature, cavity_step, count in (
+                (1, set_down, 3, number_step, numbers), (2, set_across, 4, letter_step, lines)):
+            if set_feature in used and cavity_feature in used and count > 1:
+                if np.linalg.norm(set_step) < (count - 0.5) * np.linalg.norm(cavity_step):
+                    return (f'A set of {lines} \u00D7 {numbers} does not fit between the saved sets: '
+                            'they would overlap. Check the set size in Calibrate.')
         return None
 
     def model_vectors(self):

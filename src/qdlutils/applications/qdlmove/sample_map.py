@@ -61,8 +61,14 @@ class SampleMap:
         self.rough = vectors is None
         if self.rough:
             r = ROUGH_STEPS
-            step_down, step_across, step_number, step_letter = (np.array(r[k]) for k in
+            step_down, step_across, step_number, step_letter = (np.array(r[k], dtype=float) for k in
                                                                 ('set_down', 'set_across', 'number', 'letter'))
+            # It is only a rough picture, so make the sets far enough apart for the size you chose
+            for step, cavity_step, count in ((step_down, step_number, len(columns)),
+                                             (step_across, step_letter, len(rows))):
+                room = (count + 1.5) * np.linalg.norm(cavity_step)
+                if np.linalg.norm(step) < room:
+                    step *= room / np.linalg.norm(step)
             saved = sorted(cavity_map.points)
             if saved:
                 anchor_key = saved[0]
