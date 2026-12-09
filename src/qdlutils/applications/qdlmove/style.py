@@ -18,13 +18,14 @@ RAISED = '#3C3C3C'     # buttons and boxes you can use
 HOVER = '#505050'
 LINE = '#6E6E6E'       # the outline of the boxes you type in (3.9:1)
 FIELD = RAISED
+FIELD_BG = '#262626'   # the boxes you type in: a quiet step up from the window, no outline until you type
 EDGE = '#C0C0C0'
 TEXT = '#FFFFFF'       # 19.8:1 on the window
 MUTED = '#C0C0C0'      # 10.9:1 on the window
 ACCENT = '#1F6FEB'     # the one colour (a deep blue, not a pastel): the main button, what is selected, you are here
 ACCENT_HOVER = '#388BFD'
 ACCENT_PRESSED = '#1658B8'
-ACCENT_TEXT = '#4C9AFF'   # quiet buttons (Set, Calibrate) are blue text, like a link (6.6:1)
+ACCENT_TEXT = MUTED_TEXT = '#B4B4B4'   # quiet buttons (Set, Calibrate, Back) are grey text: blue is kept for what matters
 QUIET_HOVER = '#1A1A1A'   # behind a quiet button while the mouse is on it
 ON_ACCENT = '#FFFFFF'     # text on the accent colour (4.6:1)
 OK = '#FFFFFF'         # saved: white text on a deep blue (8.3:1)
@@ -57,7 +58,8 @@ def apply_style(root: tk.Misc) -> None:
     FONTS['big'] = tkfont.Font(family=family, size=15, weight='bold')
     FONTS['number'] = tkfont.Font(family=family, size=18)          # the position numbers
     FONTS['heading'] = tkfont.Font(family=family, size=11, weight='bold')   # the three column headings
-    FONTS['title'] = tkfont.Font(family=family, size=20, weight='bold')
+    FONTS['title'] = tkfont.Font(family=family, size=17, weight='bold')
+    FONTS['hero'] = tkfont.Font(family=family, size=30, weight='bold')      # the picked cavity's name
 
     s = ttk.Style(root)
     s.theme_use('clam')
@@ -74,6 +76,8 @@ def apply_style(root: tk.Misc) -> None:
     s.configure('Axis.TLabel', background=BG, foreground=MUTED, font=FONTS['bold'])
     s.configure('Status.TLabel', background=BG, foreground=MUTED)
     s.configure('Now.TLabel', background=BG, foreground=TEXT, font=FONTS['number'])
+    s.configure('Hero.TLabel', background=BG, foreground=TEXT, font=FONTS['hero'])
+    s.configure('Title.TLabel', background=BG, foreground=TEXT, font=FONTS['title'])
 
     # Buttons: raised, no outline. The main one is accent blue. "Quiet" ones are just coloured text.
     s.configure('TButton', background=RAISED, foreground=TEXT, padding=(14, 6), relief='flat',
@@ -84,11 +88,19 @@ def apply_style(root: tk.Misc) -> None:
                 padding=(16, 8), focuscolor=ACCENT, bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT)
     s.map('Accent.TButton', background=[('active', ACCENT_HOVER), ('pressed', ACCENT_PRESSED)],
           bordercolor=[('active', ACCENT_HOVER)], lightcolor=[('active', ACCENT_HOVER)],
-          darkcolor=[('active', ACCENT_HOVER)], foreground=[('disabled', MUTED)])
+          darkcolor=[('active', ACCENT_HOVER), ('disabled', RAISED)], foreground=[('disabled', MUTED)])
+    s.map('Accent.TButton', background=[('disabled', RAISED), ('pressed', ACCENT_PRESSED), ('active', ACCENT_HOVER)],
+          bordercolor=[('disabled', RAISED), ('active', ACCENT_HOVER)],
+          lightcolor=[('disabled', RAISED), ('active', ACCENT_HOVER)])
     s.configure('Quiet.TButton', background=BG, foreground=ACCENT_TEXT, padding=(10, 6), focuscolor=BG, **flat)
     s.map('Quiet.TButton', background=[('active', QUIET_HOVER)], bordercolor=[('active', QUIET_HOVER)],
           lightcolor=[('active', QUIET_HOVER)], darkcolor=[('active', QUIET_HOVER)],
-          foreground=[('active', ON_ACCENT)])
+          foreground=[('active', TEXT)])
+    # Link buttons: grey text with no inset, so they line up with the text above them
+    s.configure('Link.TButton', background=BG, foreground=MUTED_TEXT, padding=(0, 6), focuscolor=BG, width=0,
+                anchor='w', **flat)
+    s.map('Link.TButton', background=[('active', BG)], bordercolor=[('active', BG)],
+          lightcolor=[('active', BG)], darkcolor=[('active', BG)], foreground=[('active', TEXT)])
     # Buttons of the sets grid: small tiles; saved ones are deep blue, the shown one is bright blue
     s.configure('Cell.TButton', padding=(0, 6), anchor='center')
     s.configure('CellSaved.TButton', padding=(0, 6), anchor='center', background=SAVED_FILL, foreground=OK,
@@ -99,10 +111,10 @@ def apply_style(root: tk.Misc) -> None:
     s.map('CellSelected.TButton', background=[('active', ACCENT_HOVER)])
 
     # Boxes you type in: filled, no outline; a thin accent outline only while typing
-    s.configure('TEntry', fieldbackground=RAISED, foreground=TEXT, insertcolor=TEXT, padding=(8, 4),
-                bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+    s.configure('TEntry', fieldbackground=FIELD_BG, foreground=TEXT, insertcolor=TEXT, padding=(8, 4),
+                bordercolor=FIELD_BG, lightcolor=FIELD_BG, darkcolor=FIELD_BG)
     s.map('TEntry', bordercolor=[('focus', ACCENT)], lightcolor=[('focus', ACCENT)],
-          darkcolor=[('focus', ACCENT)], fieldbackground=[('readonly', RAISED)])
+          darkcolor=[('focus', ACCENT)], fieldbackground=[('readonly', FIELD_BG)])
     s.configure('TSpinbox', fieldbackground=RAISED, foreground=TEXT, arrowcolor=TEXT, background=RAISED,
                 bordercolor=RAISED, lightcolor=RAISED, darkcolor=RAISED, padding=(8, 6))
 

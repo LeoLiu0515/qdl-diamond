@@ -1,25 +1,23 @@
 """The setup, shown inside the main window (no pop-up), one page at a time like a phone's first start.
 
-Page 1: tick the sets of the sample, like a map (the top-left one is ticked for you).
-Then the program picks by itself which sets and cavities to use as reference points
-(the sets that are farthest apart) and shows one page per position: a picture of WHICH set and
-WHICH cavity, and three short things to do. The stage controls stay on the right the whole time.
+Page 1: tick the sets of the sample (the top-left one is ticked for you).
+Page 2: how big a set is (click its last cavity).
+Then the program picks by itself which cavities to use as reference points (the sets that are
+farthest apart) and shows one page per position. The cavity to find is marked on the map; the
+map and the stage controls stay in the window the whole time.
 """
 import tkinter as tk
 from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, CARD, FONTS, HOVER, MUTED, ERROR, OFF_PILL, ON_ACCENT, RAISED,
-                                                 SAVED_FILL, make_card, rounded_rectangle)
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, ERROR, HOVER, RAISED, make_card,
+                                                 rounded_rectangle)
 
-CELL = 22          # size of one set square in the pictures (pixels)
-PILL_WIDTH, PILL_HEIGHT = 30, 11            # one cavity in the pictures
-PILL_PITCH_X, PILL_PITCH_Y = 36, 15         # distance between neighbouring cavities
-
-
+TEXT_WIDTH = 240                          # long lines wrap at this width (pixels)
+TILE, TILE_GAP = 24, 5                    # the tiles of the sets table (pixels)
 MAX_LINES, MAX_NUMBERS = 8, 16            # the biggest set the size picker can describe
-SIZE_TILE, SIZE_GAP = 16, 3               # the tiles of the size picker (pixels)
+SIZE_TILE, SIZE_GAP = 13, 3               # the tiles of the size picker (pixels)
 
 
 def make_steps(cavity_map):
@@ -36,9 +34,6 @@ def make_steps(cavity_map):
     return steps
 
 
-TILE, TILE_GAP = 30, 6           # the tiles of the set map (pixels)
-
-
 class TileMap(tk.Canvas):
     """A grid of tiles. Click a tile to switch it on (blue) or off. `vars` holds one 0/1 per tile."""
 
@@ -48,7 +43,7 @@ class TileMap(tk.Canvas):
         self.vars = {(r, c): tk.IntVar(value=int((r, c) in on)) for r in range(rows) for c in range(columns)}
         self.hover = None
         self.bind('<Button-1>', self.click)
-        self.bind('<Motion>', self.move)
+        self.bind('<Motion>', lambda event: self.set_hover(self.tile_at(event)))
         self.bind('<Leave>', lambda event: self.set_hover(None))
         self.draw()
 
@@ -63,9 +58,6 @@ class TileMap(tk.Canvas):
             self.vars[tile].set(1 - self.vars[tile].get())
             self.draw()
 
-    def move(self, event):
-        self.set_hover(self.tile_at(event))
-
     def set_hover(self, tile):
         if tile != self.hover:
             self.hover = tile
@@ -76,11 +68,14 @@ class TileMap(tk.Canvas):
         for (r, c), var in self.vars.items():
             x, y = c * (TILE + TILE_GAP), r * (TILE + TILE_GAP)
             fill = ACCENT if var.get() else (HOVER if (r, c) == self.hover else RAISED)
-            rounded_rectangle(self, x, y, x + TILE, y + TILE, 8, fill=fill)
+            rounded_rectangle(self, x, y, x + TILE, y + TILE, 6, fill=fill)
+            if var.get():
+                self.create_text(x + TILE / 2, y + TILE / 2, text=set_name_at(r, c), fill='#FFFFFF',
+                                 font=('TkDefaultFont', 9))
 
 
 class SizePicker(tk.Canvas):
-    """Shows the lines (letters) of a set left to right and the cavities down each line.
+    """The lines (letters) of a set left to right and the cavities down each line.
     Click the LAST cavity (bottom right) and everything from the top-left to there turns blue."""
 
     def __init__(self, parent: tk.Misc, lines: int, numbers: int, on_change):
@@ -123,7 +118,7 @@ class SizePicker(tk.Canvas):
                     fill = HOVER                       # preview of what a click would select
                 else:
                     fill = RAISED
-                rounded_rectangle(self, x * pitch, y * pitch, x * pitch + SIZE_TILE, y * pitch + SIZE_TILE, 4, fill=fill)
+                rounded_rectangle(self, x * pitch, y * pitch, x * pitch + SIZE_TILE, y * pitch + SIZE_TILE, 3, fill=fill)
 
 
 class CalibrationWizard():
@@ -134,7 +129,7 @@ class CalibrationWizard():
         self.on_close = on_close          # called when the setup is over (the main view comes back)
         self.steps = []
         self.step_index = 0
-        self.target = None                # (set, row, column) of the page shown
+        self.target = None                # (set, row, column) to find on the page shown (None on other pages)
         self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
         self.card = make_card(parent, '')
         self.outer = self.card.master
@@ -142,6 +137,7 @@ class CalibrationWizard():
 
     # ---------- small helpers ----------
     def close(self):
+        self.set_target(None)
         self.outer.destroy()
         self.on_close()
 
@@ -149,45 +145,57 @@ class CalibrationWizard():
         for widget in self.card.winfo_children():
             widget.destroy()
 
-    def text(self, text: str, muted: bool = False, big: bool = False, pady=(0, 8)):
-        label = ttk.Label(self.card, text=text, style='Muted.TLabel' if muted else 'Status.TLabel',
-                          wraplength=330, justify='left')
-        if big:
-            label.config(font=FONTS['big'])
+    def set_target(self, key):
+        """The cavity to find, marked on the map (None: nothing marked)."""
+        self.target = key
+        if self.control.sample_map is not None:
+            self.control.sample_map.set_focus(key)
+
+    def text(self, text: str, style: str = 'Status.TLabel', pady=(0, 8)):
+        label = ttk.Label(self.card, text=text, style=style, wraplength=TEXT_WIDTH, justify='left')
         label.pack(side=tk.TOP, anchor='w', pady=pady)
         return label
 
-    def footer(self, left_buttons: list, continue_text: str, continue_command, dots: str = ''):
-        """Dots (where you are), the big Continue button, and small buttons (Back / Skip / Close)."""
+    def footer(self, main_text: str, main_command, quiet_buttons: list):
+        """The one blue button, and quiet text buttons under it (Back / Skip / Cancel)."""
         bottom = ttk.Frame(self.card, style='Card.TFrame')
-        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=[16, 0])
-        if dots:
-            ttk.Label(bottom, text=dots, style='Muted.TLabel').pack(side=tk.TOP, pady=[0, 8])
-        ttk.Button(bottom, text=continue_text, style='Accent.TButton', command=continue_command).pack(
-            side=tk.TOP, fill=tk.X, ipady=4)
-        if left_buttons:
-            small = ttk.Frame(bottom, style='Card.TFrame')
-            small.pack(side=tk.TOP, fill=tk.X, pady=[8, 0])
-            for text, command, side in left_buttons:
-                ttk.Button(small, text=text, command=command).pack(side=side, padx=[0, 6])
+        bottom.pack(side=tk.TOP, fill=tk.X, pady=[20, 0])
+        ttk.Button(bottom, text=main_text, style='Accent.TButton', command=main_command).pack(
+            side=tk.TOP, fill=tk.X, ipady=3)
+        if quiet_buttons:
+            row = ttk.Frame(bottom, style='Card.TFrame')
+            row.pack(side=tk.TOP, fill=tk.X, pady=[6, 0])
+            for text, command, side in quiet_buttons:
+                ttk.Button(row, text=text, style='Link.TButton', command=command).pack(side=side)
+
+    # ---------- the map, during the setup ----------
+    def can_pick(self, key) -> bool:
+        """On a step page, another cavity of the same set can be picked on the map."""
+        return self.target is not None and key[0] == self.target[0]
+
+    def pick(self, key):
+        if self.can_pick(key):
+            self.set_target(key)
+            self.heading.config(text=display_name(*key))
 
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):
         self.clear()
-        self.text('Tick your sets', big=True)
+        self.set_target(None)
+        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
+        self.text('Tick your sets', 'Title.TLabel', pady=(0, 14))
         existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
         self.tile_map = TileMap(self.card, MAX_ROWS, MAX_COLUMNS, existing)
-        self.tile_map.pack(side=tk.TOP, anchor='w', pady=[8, 14])
+        self.tile_map.pack(side=tk.TOP, anchor='w')
         self.ticks = self.tile_map.vars
-        self.table_message = ttk.Label(self.card, text='', style='Status.TLabel')
-        self.table_message.pack(side=tk.TOP, anchor='w')
-        buttons = [('Close', self.close, tk.RIGHT)] if self.map.configured else []
-        self.footer(buttons, 'Continue', self.after_table_page)
+        self.table_message = self.text('', pady=(10, 0))
+        buttons = [('Cancel', self.close, tk.LEFT)] if self.map.configured else []
+        self.footer('Continue', self.after_table_page, buttons)
 
     def after_table_page(self):
         sets = [set_name_at(row, column) for (row, column), var in self.ticks.items() if var.get()]
         if not sets:
-            self.table_message.config(text='Tick at least one set.')
+            self.table_message.config(text='Tick at least one set.', foreground=ERROR)
             return
         self.map.set_sample(sets)
         self.control.redraw()
@@ -196,20 +204,20 @@ class CalibrationWizard():
     # ---------- page 2: how big is a set ----------
     def show_size_page(self):
         self.clear()
-        self.text('How big is a set?', big=True)
-        self.text('Click its last cavity (bottom right).', muted=True, pady=(0, 6))
+        self.set_target(None)
+        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
+        self.text('Click the last cavity of a set', 'Title.TLabel', pady=(0, 14))
         s = self.map.sample
         self.size = [s['cavity_rows'], s['cavity_columns']]
         self.size_picker = SizePicker(self.card, self.size[0], self.size[1], self.size_changed)
-        self.size_picker.pack(side=tk.TOP, anchor='w', pady=[0, 6])
-        self.size_label = ttk.Label(self.card, text='', style='Muted.TLabel')
-        self.size_label.pack(side=tk.TOP, anchor='w')
+        self.size_picker.pack(side=tk.TOP, anchor='w')
+        self.size_label = self.text('', 'Muted.TLabel', pady=(8, 0))
         self.size_changed(*self.size)
-        self.footer([('Back', self.show_table_page, tk.LEFT)], 'Continue', self.after_size_page)
+        self.footer('Continue', self.after_size_page, [('Back', self.show_table_page, tk.LEFT)])
 
     def size_changed(self, lines: int, numbers: int):
         self.size = [lines, numbers]
-        self.size_label.config(text=f'{lines} lines (A\u2013{chr(ord("A") + lines - 1)}) \u00D7 {numbers}')
+        self.size_label.config(text=f'A–{chr(ord("A") + lines - 1)}  ×  {numbers}')
 
     def after_size_page(self):
         self.map.set_cavity_size(*self.size)
@@ -225,60 +233,18 @@ class CalibrationWizard():
             self.show_done_page()
             return
         set_name, row, column, kind = self.steps[self.step_index]
-        self.target = (set_name, row, column)
 
-        self.heading = self.text('', big=True, pady=(0, 6))
-        if self.note:
-            self.text(self.note, muted=True, pady=(0, 6))
-        self.canvas = tk.Canvas(self.card, bg=CARD, highlightthickness=0)
-        self.canvas.pack(side=tk.TOP, anchor='w', pady=[0, 6])
-        self.draw_picture()
-
-        for number, line in enumerate(['Move to the blue cavity.', 'Centre on the signal.', 'Save.'], start=1):
-            self.text(f'{number}   {line}', pady=(0, 2))
-        self.text("Can't find it? Click another one.", muted=True, pady=(6, 0))
-        self.step_message = ttk.Label(self.card, text='', style='Status.TLabel', foreground=ERROR,
-                                      wraplength=330, justify='left')
-        self.step_message.pack(side=tk.TOP, anchor='w', pady=[6, 0])
-
-        dots = '  '.join('●' if i == self.step_index else '○' for i in range(len(self.steps)))
-        self.footer([('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)],
-                    'Save position', self.save_step, dots)
-
-    def draw_picture(self):
-        """Left: the sets, shaped like the table you ticked. Right: the cavities of a set. Target = blue."""
-        target_set, target_row, target_column = self.target
+        self.text(f'Step {self.step_index + 1} of {len(self.steps)}', 'Muted.TLabel', pady=(0, 2))
+        self.heading = self.text('', 'Hero.TLabel', pady=(0, 4))
+        self.set_target((set_name, row, column))
         self.heading.config(text=display_name(*self.target))
-        canvas = self.canvas
-        canvas.delete('all')
-        positions = {name: table_position(name) for name in self.map.set_names()}
-        n_set_rows = max(r for r, _ in positions.values()) + 1
-        n_set_columns = max(c for _, c in positions.values()) + 1
-        letters, numbers = self.map.row_letters(), self.map.columns()
-        left_width, gap = n_set_columns * CELL + 2, 28
-        canvas.config(width=left_width + gap + len(letters) * PILL_PITCH_X + 2,
-                      height=max(n_set_rows * CELL, len(numbers) * PILL_PITCH_Y) + 8)
-
-        for name, (r, c) in positions.items():
-            x, y = c * CELL + 2, r * CELL + 2
-            colour = ACCENT if name == target_set else (SAVED_FILL if self.map.set_has_saved(name) else RAISED)
-            rounded_rectangle(canvas, x, y, x + CELL - 3, y + CELL - 3, 5, fill=colour)
-            canvas.create_text(x + (CELL - 3) / 2, y + (CELL - 3) / 2, text=name, font=('TkDefaultFont', 8),
-                               fill=ON_ACCENT if name == target_set else MUTED)
-
-        for x_index, row in enumerate(letters):            # letters = vertical lines, left to right
-            for y_index, column in enumerate(numbers):     # numbers count down each line
-                x, y = left_width + gap + x_index * PILL_PITCH_X + 2, y_index * PILL_PITCH_Y + 4
-                is_target = (row, column) == (target_row, target_column)
-                item = canvas.create_line(x + PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
-                                          x + PILL_WIDTH - PILL_HEIGHT / 2, y + PILL_HEIGHT / 2,
-                                          width=PILL_HEIGHT if is_target else PILL_HEIGHT - 4, capstyle='round',
-                                          fill=ACCENT if is_target else OFF_PILL)
-                canvas.tag_bind(item, '<Button-1>', lambda event, row=row, column=column: self.pick(row, column))
-
-    def pick(self, row: str, column: int):
-        self.target = (self.target[0], row, column)
-        self.draw_picture()
+        self.text('Find the blue cavity on the map, centre on the signal, then save.', pady=(0, 6))
+        self.text("Can't find it? Click another one in the same set.", 'Muted.TLabel', pady=(0, 6))
+        if self.note:
+            self.text(self.note, 'Muted.TLabel', pady=(0, 6))
+        self.step_message = self.text('', pady=(0, 0))
+        self.step_message.config(foreground=ERROR)
+        self.footer('Save position', self.save_step, [('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)])
 
     def save_step(self):
         if not self.control.save_cavity(*self.target):
@@ -308,12 +274,13 @@ class CalibrationWizard():
 
     def show_done_page(self):
         self.clear()
-        self.text('Done', big=True, pady=(0, 6))
+        self.set_target(None)
+        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
+        self.text('Done', 'Hero.TLabel', pady=(0, 6))
         if self.map.fit_problem():
-            self.text(self.map.fit_problem(), muted=True)
+            self.text(self.map.fit_problem(), pady=(0, 6)).config(foreground=ERROR)
         elif self.map.fit() is None:
-            self.text('Some steps were skipped. Run Calibrate again.', muted=True)
+            self.text('Some steps were skipped. Run Calibrate again.', 'Muted.TLabel')
         else:
-            self.text('Click a cavity to go there.', muted=True)
-        self.footer([('Back', self.back, tk.LEFT)], 'Start', self.close,
-                    '  '.join('●' for _ in self.steps))
+            self.text('Click a cavity on the map to go there.', 'Muted.TLabel')
+        self.footer('Start', self.close, [('Back', self.back, tk.LEFT)])

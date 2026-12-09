@@ -12,6 +12,7 @@ from qdlutils.applications.qdlmove.switch import Switch
 
 
 DEFAULT_STEP_UM = 10          # how far one arrow-key press moves each axis, until you type another number
+PANEL_WIDTH = 250             # the middle column (the picked cavity, or the setup)
 
 
 class PositionControllerApplicationView():
@@ -23,17 +24,16 @@ class PositionControllerApplicationView():
         apply_style(main_window)
 
         frame = ttk.Frame(main_window, style='Window.TFrame')
-        frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=16, pady=16)
-        # Three columns, each with the same kind of heading so the window reads left to right:
-        # where to go (cavities), the stage you can also move by hand, and where you are (the map).
-        left = ttk.Frame(frame, style='Window.TFrame')       # the cavities
-        left.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[0, 32])
-        right = ttk.Frame(frame, style='Window.TFrame')      # the stage axes
-        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor='n')
-        self.map_frame = ttk.Frame(frame, style='Window.TFrame')   # the live map of the sample
-        self.map_frame.pack(side=tk.LEFT, fill=tk.Y, anchor='n', padx=[32, 0])
-        for column, heading in ((left, 'Cavities'), (right, 'Stage'), (self.map_frame, 'Map')):
-            ttk.Label(column, text=heading, style='Heading.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 14])
+        frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=24, pady=20)
+        # Three columns of fixed size, so the window never changes shape:
+        #   the map (where everything is; click to go) | the picked cavity or the setup | the stage
+        self.map_frame = ttk.Frame(frame, style='Window.TFrame')
+        self.map_frame.pack(side=tk.LEFT, anchor='n')
+        middle = ttk.Frame(frame, style='Window.TFrame', width=PANEL_WIDTH, height=1)
+        middle.pack(side=tk.LEFT, fill=tk.Y, padx=[28, 40])
+        middle.pack_propagate(False)                         # keep its width whatever page is shown
+        right = ttk.Frame(frame, style='Window.TFrame')
+        right.pack(side=tk.LEFT, fill=tk.Y, anchor='n')
 
         # ===============================================================================
         # Edit here to add more controllers
@@ -42,7 +42,7 @@ class PositionControllerApplicationView():
         # This creates a GUI element for the specified axes with the provided names.
         # You must make a controller of the right type and with correct associations
         # in order for the GUI to work properly.
-        self.cavity_view = CavityView(root_frame=left)
+        self.cavity_view = CavityView(root_frame=middle)
         self.micros_view = TwoAxisApplicationView(root_frame=right,
                                                   title='Micros',
                                                   axis_1_label='X',
