@@ -51,6 +51,11 @@ class SampleMap:
         cavity_map = self.control.map
         canvas = self.canvas
         canvas.delete('all')
+        self.shown = self.control.map_shown()
+        if not self.shown:
+            self.positions, self.on_screen, self.set_label = {}, {}, {}
+            canvas.create_text(WIDTH / 2, HEIGHT / 2, text='Choose a sample', fill=MAP_DOT, font=SET_FONT)
+            return
         rows, columns = cavity_map.row_letters(), cavity_map.columns()
         self.problem = cavity_map.fit_problem()          # saved positions that cannot be right
 
@@ -165,7 +170,7 @@ class SampleMap:
     def draw_focus(self):
         canvas = self.canvas
         canvas.delete('focus')
-        if self.focus not in self.on_screen:
+        if self.focus not in getattr(self, 'on_screen', {}):
             return
         sx, sy = self.on_screen[self.focus]
         half, thick = self.half, self.thickness
@@ -248,6 +253,8 @@ class SampleMap:
 
     def update_marker(self):
         self.canvas.delete('marker')
+        if not getattr(self, 'shown', True) or not self.positions:
+            return
         try:
             x, y, _ = self.control.current_position()
             x, y = float(x), float(y)

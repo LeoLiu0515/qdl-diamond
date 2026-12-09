@@ -124,6 +124,7 @@ class CavityControl():
             return                                   # already open
         self.gui.hide()
         self.wizard = CalibrationWizard(self.gui.root_frame, self, on_close=self.after_calibrate)
+        self.redraw_map()                            # the start page hides the map
 
     def after_calibrate(self):
         self.wizard = None
@@ -132,6 +133,11 @@ class CavityControl():
         self.redraw()
 
     # ---------- the map ----------
+    def map_shown(self) -> bool:
+        """Not on the setup's start page: until you say which sample is on the stage, the saved
+        positions may be from another day and the map would show the wrong places."""
+        return self.wizard is None or self.wizard.page != 'start'
+
     def map_can_pick(self, key) -> bool:
         if self.wizard is not None:
             return self.wizard.can_pick(key)       # during the setup: only cavities of the set to find

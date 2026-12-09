@@ -137,6 +137,7 @@ class CalibrationWizard():
         self.target = None                # (set, row, column) to find on the page shown (None on other pages)
         self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
         self.mode = 'new'                 # 'new' sample or the 'same' sample placed again
+        self.page = None                  # which page is shown ('start' hides the map: nothing is known yet)
         self.card = make_card(parent, '')
         self.outer = self.card.master
         if self.map.configured:
@@ -146,6 +147,7 @@ class CalibrationWizard():
 
     # ---------- small helpers ----------
     def close(self):
+        self.page = None
         self.set_target(None)
         self.outer.destroy()
         self.on_close()
@@ -188,9 +190,15 @@ class CalibrationWizard():
             self.heading.config(text=display_name(*key))
 
     # ---------- the start page ----------
+    def show_page(self, page: str):
+        """Note which page is shown, and let the map show or hide itself."""
+        self.page = page
+        self.control.redraw_map()
+
     def show_start_page(self):
         self.clear()
         self.set_target(None)
+        self.show_page('start')
         self.text('Setup', 'Muted.TLabel', pady=(0, 2))
         self.text('Which sample?', 'Title.TLabel', pady=(0, 16))
         same = self.map.layout is not None
@@ -215,6 +223,7 @@ class CalibrationWizard():
 
     def choose_same(self):
         self.mode = 'same'
+        self.page = 'steps'
         self.put_aside(keep_layout=True)
         self.steps = [(name, *self.map.first_cavity(), 'set') for name in self.map.anchor_sets()]
         self.step_index = 0
@@ -222,6 +231,8 @@ class CalibrationWizard():
 
     def choose_new(self):
         self.mode = 'new'
+        self.page = 'table'
+        self.control.redraw_map()
         self.show_table_page()            # the old positions are put aside after the set size page
 
     # ---------- page 1: tick the sets ----------
