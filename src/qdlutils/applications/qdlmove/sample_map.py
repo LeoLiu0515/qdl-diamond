@@ -15,7 +15,7 @@ import numpy as np
 
 from qdlutils.applications.qdlmove.cavity_map import ROUGH_STEPS, display_name, row_number, set_indices
 from qdlutils.applications.qdlmove.style import (ACCENT, BG, MAP_DOT, MAP_DOT_HERE, MAP_DOT_ROUGH, MAP_MARKER,
-                                                 MAP_SAVED, MAP_SET_LINE, MUTED, TEXT, make_card, rounded_rectangle)
+                                                 MAP_SAVED, MAP_SET_LINE, MUTED, TEXT, hand, make_card, rounded_rectangle)
 
 WIDTH, HEIGHT, MARGIN = 300, 600, 12
 MAX_PITCH_PX = 16        # at most this many pixels from one cavity to the next down a line
@@ -184,6 +184,7 @@ class SampleMap:
         self.hovered = key
         canvas = self.canvas
         canvas.delete('hover')
+        canvas.config(cursor=hand(canvas) if key else '')     # the pointing hand only over a cavity you can pick
         if key is None:
             return
         sx, sy = self.on_screen[key]

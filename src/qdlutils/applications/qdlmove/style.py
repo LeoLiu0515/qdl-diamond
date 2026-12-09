@@ -48,6 +48,7 @@ FONTS = {}             # kept here so Tk does not throw the fonts away
 
 def apply_style(root: tk.Misc) -> None:
     root.configure(bg=BG)
+    root.option_add('*TButton.cursor', hand(root))       # every button shows the system's pointing hand
 
     base = tkfont.nametofont('TkDefaultFont')
     base.configure(size=12)
@@ -125,6 +126,11 @@ def apply_style(root: tk.Misc) -> None:
     s.map('TCheckbutton', indicatorbackground=[('selected', ACCENT), ('active', HOVER)],
           indicatorforeground=[('selected', ON_ACCENT)], background=[('active', BG)],
           foreground=[('active', TEXT)])
+
+
+def hand(widget: tk.Misc) -> str:
+    """The system's own pointing-hand pointer: 'pointinghand' on a Mac; on Windows 'hand2' is the Windows hand."""
+    return 'pointinghand' if widget.tk.call('tk', 'windowingsystem') == 'aqua' else 'hand2'
 
 
 def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):

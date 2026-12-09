@@ -7,7 +7,7 @@ and `config(command=...)` sets what to call after a click. When the program chan
 import tkinter as tk
 from tkinter import ttk
 
-from qdlutils.applications.qdlmove.style import ACCENT, ACCENT_HOVER, BG, HOVER, MUTED, RAISED, TEXT
+from qdlutils.applications.qdlmove.style import ACCENT, ACCENT_HOVER, BG, HOVER, MUTED, RAISED, TEXT, hand
 
 WIDTH, HEIGHT = 34, 20
 
@@ -15,13 +15,13 @@ WIDTH, HEIGHT = 34, 20
 class Switch(ttk.Frame):
 
     def __init__(self, parent: tk.Misc, variable: tk.IntVar, text: str):
-        super().__init__(parent, style='Card.TFrame')
+        super().__init__(parent, style='Card.TFrame', cursor=hand(parent))
         self.variable = variable
         self.command = None
         self.hover = False
-        self.canvas = tk.Canvas(self, width=WIDTH, height=HEIGHT, bg=BG, highlightthickness=0)
+        self.canvas = tk.Canvas(self, width=WIDTH, height=HEIGHT, bg=BG, highlightthickness=0, cursor=hand(parent))
         self.canvas.pack(side=tk.LEFT)
-        self.label = ttk.Label(self, text=text, style='Muted.TLabel')
+        self.label = ttk.Label(self, text=text, style='Muted.TLabel', cursor=hand(parent))
         self.label.pack(side=tk.LEFT, padx=[8, 0])
         for widget in (self, self.canvas, self.label):
             widget.bind('<Button-1>', self.click)

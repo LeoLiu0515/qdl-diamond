@@ -11,7 +11,7 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.cavity_map import (MAX_COLUMNS, MAX_ROWS, display_name,
                                                       set_name_at, table_position)
-from qdlutils.applications.qdlmove.style import (ACCENT, BG, ERROR, HOVER, RAISED, make_card,
+from qdlutils.applications.qdlmove.style import (ACCENT, BG, ERROR, HOVER, RAISED, hand, make_card,
                                                  rounded_rectangle)
 
 TEXT_WIDTH = 240                          # long lines wrap at this width (pixels)
@@ -39,7 +39,7 @@ class TileMap(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, rows: int, columns: int, on: set):
         super().__init__(parent, width=columns * (TILE + TILE_GAP) - TILE_GAP, height=rows * (TILE + TILE_GAP) - TILE_GAP,
-                         bg=BG, highlightthickness=0)
+                         bg=BG, highlightthickness=0, cursor=hand(parent))
         self.vars = {(r, c): tk.IntVar(value=int((r, c) in on)) for r in range(rows) for c in range(columns)}
         self.hover = None
         self.bind('<Button-1>', self.click)
@@ -81,7 +81,7 @@ class SizePicker(tk.Canvas):
     def __init__(self, parent: tk.Misc, lines: int, numbers: int, on_change):
         pitch = SIZE_TILE + SIZE_GAP
         super().__init__(parent, width=MAX_LINES * pitch - SIZE_GAP, height=MAX_NUMBERS * pitch - SIZE_GAP,
-                         bg=BG, highlightthickness=0)
+                         bg=BG, highlightthickness=0, cursor=hand(parent))
         self.lines, self.numbers = lines, numbers
         self.on_change = on_change
         self.hover = None
