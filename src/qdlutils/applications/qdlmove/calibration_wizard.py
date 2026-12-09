@@ -500,12 +500,18 @@ class CalibrationWizard():
         same = self.mode == 'same'
         keys = list(self.map.points)
         enough, missing, problem = self.map.reference_status(keys, same)
-        self.text(f'Reference point {len(keys) + 1}', 'Title.TLabel', pady=(0, 2))
+        minimum = self.map.reference_minimum(same)
         if enough:
-            self.text(f'{len(keys)} found, enough', 'Muted.TLabel', pady=(0, 14))
-            self.text('Finish, or click another cavity for more accuracy.', pady=(0, 6))
+            # Enough to set the sample up: the main thing now is Finish (more cavities are optional)
+            self.text(f'{len(keys)} found', 'Title.TLabel', pady=(0, 2))
+            self.text('Enough to set up', 'Muted.TLabel', pady=(0, 14))
+            self.text('Click Finish. Or click another cavity on the map for more accuracy.', pady=(0, 6))
         else:
-            self.text(f'At least {self.map.reference_minimum(same)}', 'Muted.TLabel', pady=(0, 14))
+            self.text(f'Reference point {len(keys) + 1}', 'Title.TLabel', pady=(0, 2))
+            if len(keys) >= minimum:                 # enough of them, but not spread out enough
+                self.text(f'{len(keys)} found, but not spread out enough', 'Muted.TLabel', pady=(0, 14))
+            else:
+                self.text(f'At least {minimum}', 'Muted.TLabel', pady=(0, 14))
             self.text(MISSING_TEXT.get(missing, MISSING_TEXT['any']), pady=(0, 6))
         if problem:
             self.text(problem, pady=(0, 6)).config(foreground=ERROR)
