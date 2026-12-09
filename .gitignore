@@ -9,3 +9,4 @@ dist/*
 # the lab's saved samples (made by qdlmove in the folder it is started from)
 cavity_samples/
 cavities.yaml
+sim_samples/

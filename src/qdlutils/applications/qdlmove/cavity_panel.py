@@ -85,6 +85,8 @@ class CavityControl():
             self.gui.name.config(text=display_name(*key), foreground=TEXT)
             if self.map.is_saved(*key):
                 self.gui.state.config(text='Saved', foreground=MAP_SAVED)
+            elif self.map.lookup(*key)[3] is None:
+                self.gui.state.config(text='No position yet', foreground=ERROR)    # nothing to go to (see the red line)
             else:
                 self.gui.state.config(text='Estimated', foreground=MUTED)
             self.gui.save_button.state(['!disabled'])
@@ -170,9 +172,9 @@ class CavityControl():
 
     # ---------- the map ----------
     def map_shown(self) -> bool:
-        """Not on the setup's start page: until you say which sample is on the stage, the saved
-        positions may be from another day and the map would show the wrong places."""
-        return self.wizard is None or self.wizard.page not in ('start', 'name')
+        """Not on the setup's first pages: until you say which sample is on the stage (and, for a new
+        sample, which sets it has), the map would show places that are not known."""
+        return self.wizard is None or self.wizard.page not in ('start', 'name', 'table')
 
     def map_can_pick(self, key) -> bool:
         if self.wizard is not None:

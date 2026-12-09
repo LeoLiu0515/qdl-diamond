@@ -331,7 +331,7 @@ class CavityMap:
             if worst is not None:
                 off, first, second = worst
                 return (f'{display_name(*first)} and {display_name(*second)} are {off:.0f} \u00b5m off the '
-                        'distance they had last time: one is on the wrong cavity, or it is another sample.')
+                        'distance they had last time: one is on the wrong cavity, or it is another sample. Set up again.')
         return None
 
     def _grid_problem(self, vectors):
@@ -346,14 +346,14 @@ class CavityMap:
         used = self._used()
         for feature, step in ((1, set_down), (2, set_across), (3, number_step), (4, letter_step)):
             if feature in used and np.linalg.norm(step) < MIN_STEP_UM:
-                return 'Some positions were saved in the same place: the stage was not moved.'
+                return 'Some positions were saved in the same place: the stage was not moved. Set up again.'
         for first, second in ((set_down, set_across), (number_step, letter_step)):
             lengths = np.linalg.norm(first) * np.linalg.norm(second)
             if lengths < 1e-9:
                 continue                      # only one of the two directions exists on this sample
             angle = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(first, second)) / lengths))))
             if abs(angle - 90.0) > MAX_SKEW_DEG:
-                return 'The positions do not form a regular grid: one is probably on the wrong cavity.'
+                return 'The saved positions do not form a regular grid: one is probably on the wrong cavity. Set up again.'
         # A set must fit between its neighbours: if it is longer than the step to the next set, the
         # set size is wrong (or a position is), because sets on a real sample never overlap.
         lines, numbers = len(self.row_letters()), len(self.columns())
@@ -361,7 +361,7 @@ class CavityMap:
                 (1, set_down, 3, number_step, numbers), (2, set_across, 4, letter_step, lines)):
             if set_feature in used and cavity_feature in used and count > 1:
                 if np.linalg.norm(set_step) < (count - 0.5) * np.linalg.norm(cavity_step):
-                    return f'Sets of {lines} \u00D7 {numbers} would overlap: check the set size.'
+                    return f'Sets of {lines} \u00D7 {numbers} would overlap: check the set size. Set up again.'
         return None
 
     def model_vectors(self):

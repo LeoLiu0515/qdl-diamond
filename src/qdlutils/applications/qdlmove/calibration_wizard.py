@@ -287,7 +287,7 @@ class CalibrationWizard():
         self.target = None                # (set, row, column) to find on the page shown (None on other pages)
         self.note = ''                    # a short line shown on the page (e.g. "Moved back to 11A01")
         self.mode = 'new'                 # 'new' sample or the 'same' sample placed again
-        self.page = None                  # which page is shown ('start' hides the map: nothing is known yet)
+        self.page = None                  # which page is shown (the map stays empty on start, name, table)
         self.created = None               # a sample made on the name page (removed again if left empty)
         self.card = make_card(parent, '')
         self.outer = self.card.master
@@ -421,14 +421,13 @@ class CalibrationWizard():
         self.leave_start_page()
         self.created = self.map
         self.mode = 'new'
-        self.page = 'table'
-        self.control.redraw_map()
         self.show_table_page()
 
     # ---------- page 1: tick the sets ----------
     def show_table_page(self):
         self.clear()
         self.set_target(None)
+        self.show_page('table')            # the map stays empty until the sets are ticked
         self.text('Tick your sets', 'Title.TLabel', pady=(0, 14))
         existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
         self.tile_map = TileMap(self.card, MAX_ROWS, MAX_COLUMNS, existing)
@@ -450,6 +449,7 @@ class CalibrationWizard():
     def show_size_page(self):
         self.clear()
         self.set_target(None)
+        self.show_page('size')             # now the ticked sets are known: the map shows them
         self.text('Set size', 'Title.TLabel', pady=(0, 14))
         s = self.map.sample
         self.size = [s['cavity_rows'], s['cavity_columns']]
@@ -525,9 +525,25 @@ class CalibrationWizard():
     def show_done_page(self):
         self.clear()
         self.set_target(None)
+        problem = self.map.fit_problem() or (
+            'Some steps were skipped.' if self.map.model_vectors() is None else None)
+        if problem:
+            # Not usable yet: say why, and the main button does the setup again (clicking a cavity
+            # would not go anywhere, because nothing can be worked out from these positions)
+            self.text("Can't use these positions", 'Title.TLabel', pady=(0, 8))
+            self.text(problem, pady=(0, 6)).config(foreground=ERROR)
+            self.footer('Find the cavities again', self.redo, [('Back', self.back, tk.LEFT),
+                                                                ('Close', self.close, tk.RIGHT)])
+            return
         self.text('Done', 'Hero.TLabel', pady=(0, 6))
-        if self.map.fit_problem():
-            self.text(self.map.fit_problem(), pady=(0, 6)).config(foreground=ERROR)
-        elif self.map.model_vectors() is None:
-            self.text('Some steps were skipped.', pady=(0, 6)).config(foreground=ERROR)
         self.footer('Start', self.close, [('Back', self.back, tk.LEFT)])
+
+    def redo(self):
+        """The same sample, the cavities again from the first one (the positions found so far are put aside)."""
+        if self.mode == 'same':
+            self.choose_same()
+            return
+        self.put_aside(keep_layout=False)
+        self.steps = make_steps(self.map)
+        self.step_index = 0
+        self.show_step_page()
