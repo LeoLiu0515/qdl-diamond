@@ -128,7 +128,7 @@ class SizePicker(tk.Canvas):
                 rounded_rectangle(self, x * pitch, y * pitch, x * pitch + SIZE_TILE, y * pitch + SIZE_TILE, 3, fill=fill)
 
 
-CARD_WIDTH, CARD_HEIGHT = 270, 300      # the two cards on the start screen
+CARD_WIDTH, CARD_HEIGHT = 270, 262      # the two cards on the start screen
 CARD_FILL, CARD_EDGE = '#141414', '#333333'
 
 
@@ -210,9 +210,7 @@ class NameScreen(WideScreen):
     def __init__(self, wizard):
         super().__init__(wizard)
         body = self.body
-        ttk.Label(body, text='Name your sample', style='Title.TLabel').pack(side=tk.TOP, anchor='w')
-        ttk.Label(body, text='So you can find it on the start screen next time. For example: CVD3 pt11 (Chunchi)',
-                  style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[4, 18])
+        ttk.Label(body, text='Name your sample', style='Title.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 16])
         self.entry = ttk.Entry(body, width=44)
         self.entry.pack(side=tk.TOP, anchor='w', ipady=4)
         # Typing a name must not move the stage: leave out the window's arrow / + - keys here
@@ -238,12 +236,8 @@ class StartScreen(WideScreen):
         library = wizard.control.library
         self.samples = library.samples()
         body = self.body
-        if self.samples:
-            title, subtitle = 'Which sample is on the stage?', 'Choose yours, or set up a new one.'
-        else:
-            title, subtitle = 'Welcome', 'Set up your first sample. Next time it only takes 3 cavities.'
-        ttk.Label(body, text=title, style='Title.TLabel').pack(side=tk.TOP, anchor='w')
-        ttk.Label(body, text=subtitle, style='Muted.TLabel').pack(side=tk.TOP, anchor='w', pady=[4, 22])
+        title = 'Which sample is on the stage?' if self.samples else 'Welcome'
+        ttk.Label(body, text=title, style='Title.TLabel').pack(side=tk.TOP, anchor='w', pady=[0, 20])
         cards = ttk.Frame(body, style='Window.TFrame')
         cards.pack(side=tk.TOP, anchor='w')
 
@@ -255,38 +249,27 @@ class StartScreen(WideScreen):
             names = ttk.Combobox(card, textvariable=self.choice, values=[m.name for m in self.samples],
                                  state='readonly', style='Card.TCombobox')
             card.create_window(24, 160, window=names, anchor='nw', width=inner)
-            self.info = ttk.Label(card, text='', style='Card.TLabel', wraplength=inner, justify='left')
-            card.create_window(24, 196, window=self.info, anchor='nw', width=inner)
             use = ttk.Button(card, text='Use this sample', style='Accent.TButton', command=self.use)
             card.create_window(24, CARD_HEIGHT - 20, window=use, anchor='sw', width=inner)
             names.bind('<<ComboboxSelected>>', lambda event: self.show_info())
 
         card = make_card_canvas(cards, 'New sample', draw_new_sample, main=not self.samples)
         card.pack(side=tk.LEFT)
-        text = ttk.Label(card, text='Give it a name, tick its sets, choose the set size, find 5 cavities.',
-                         style='Card.TLabel', wraplength=inner, justify='left')
-        card.create_window(24, 160, window=text, anchor='nw', width=inner)
         new = ttk.Button(card, text='Set up a new sample', style='TButton' if self.samples else 'Accent.TButton',
                          command=wizard.choose_new)
         card.create_window(24, CARD_HEIGHT - 20, window=new, anchor='sw', width=inner)
 
         # Only for the sample that was on the stage last time
-        self.keep = ttk.Button(body, text='Sample not moved since last time: keep its positions',
+        self.keep = ttk.Button(body, text='Not moved: keep positions',
                                style='Link.TButton', command=wizard.close)
         if self.samples:
             self.show_info()
 
     def show_info(self):
+        """'Not moved' is offered only for the sample that was on the stage last time."""
         sample = next(m for m in self.samples if m.name == self.choice.get())
-        s = sample.sample
-        used = f'  \u00B7  used {sample.last_used[:10]}' if sample.last_used else ''
-        if sample.layout is not None:
-            self.info.config(text=f'{len(s["sets"])} sets, {s["cavity_rows"]} \u00D7 {s["cavity_columns"]}{used}\n'
-                                  'Find 3 cavities; the rest is worked out.')
-        else:
-            self.info.config(text=f'Setup not finished{used}\nIt continues from ticking the sets.')
         if sample is self.samples[0] and sample.points:
-            self.keep.pack(side=tk.TOP, anchor='w', pady=[18, 0])
+            self.keep.pack(side=tk.TOP, anchor='w', pady=[16, 0])
         else:
             self.keep.pack_forget()
 
@@ -446,7 +429,6 @@ class CalibrationWizard():
     def show_table_page(self):
         self.clear()
         self.set_target(None)
-        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
         self.text('Tick your sets', 'Title.TLabel', pady=(0, 14))
         existing = {table_position(name) for name in self.map.set_names()} if self.map.configured else {(0, 0)}
         self.tile_map = TileMap(self.card, MAX_ROWS, MAX_COLUMNS, existing)
@@ -468,7 +450,6 @@ class CalibrationWizard():
     def show_size_page(self):
         self.clear()
         self.set_target(None)
-        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
         self.text('Set size', 'Title.TLabel', pady=(0, 14))
         s = self.map.sample
         self.size = [s['cavity_rows'], s['cavity_columns']]
@@ -503,10 +484,7 @@ class CalibrationWizard():
         self.heading = self.text('', 'Hero.TLabel', pady=(0, 4))
         self.set_target((set_name, row, column))
         self.heading.config(text=display_name(*self.target))
-        self.text('Find the blue cavity on the map, centre on the signal, then save.', pady=(0, 6))
-        self.text("Can't find it? Click another one in the same set.", 'Muted.TLabel', pady=(0, 6))
-        if self.note:
-            self.text(self.note, 'Muted.TLabel', pady=(0, 6))
+        self.text('Centre on the signal, then save.', pady=(0, 6))
         self.step_message = self.text(self.map.fit_problem() or '', pady=(0, 0))   # e.g. a set size that cannot be right
         self.step_message.config(foreground=ERROR)
         self.footer('Save position', self.save_step, [('Back', self.back, tk.LEFT), ('Skip', self.next_step, tk.RIGHT)])
@@ -547,12 +525,9 @@ class CalibrationWizard():
     def show_done_page(self):
         self.clear()
         self.set_target(None)
-        self.text('Setup', 'Muted.TLabel', pady=(0, 2))
         self.text('Done', 'Hero.TLabel', pady=(0, 6))
         if self.map.fit_problem():
             self.text(self.map.fit_problem(), pady=(0, 6)).config(foreground=ERROR)
         elif self.map.model_vectors() is None:
-            self.text('Some steps were skipped. Start a New Setup (File menu).', 'Muted.TLabel')
-        else:
-            self.text('Click a cavity on the map to go there.', 'Muted.TLabel')
+            self.text('Some steps were skipped.', pady=(0, 6)).config(foreground=ERROR)
         self.footer('Start', self.close, [('Back', self.back, tk.LEFT)])

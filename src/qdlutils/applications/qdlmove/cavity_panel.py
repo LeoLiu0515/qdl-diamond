@@ -79,14 +79,14 @@ class CavityControl():
         key = self.selected
         if key is None:
             self.gui.name.config(text='No cavity', foreground=MUTED)
-            self.gui.state.config(text='Click one on the map.', foreground=MUTED)
+            self.gui.state.config(text='', foreground=MUTED)
             self.gui.save_button.state(['disabled'])
         else:
             self.gui.name.config(text=display_name(*key), foreground=TEXT)
             if self.map.is_saved(*key):
                 self.gui.state.config(text='Saved', foreground=MAP_SAVED)
             else:
-                self.gui.state.config(text='Estimated. Fine-tune, then save.', foreground=MUTED)
+                self.gui.state.config(text='Estimated', foreground=MUTED)
             self.gui.save_button.state(['!disabled'])
         if self.sample_map is not None:
             self.sample_map.set_focus(key)
@@ -212,8 +212,7 @@ class CavityControl():
         x, y, z = self.current_position()
         other = self.map.same_place_as(set_name, row, column, x, y)
         if other is not None:
-            self.last_message = (f'That is the same position as {other}. '
-                                 f'Move the stage to {display_name(set_name, row, column)} first.')
+            self.last_message = f'Same position as {other}: move the stage first.'
             self.say(self.last_message, ERROR)
             return False
         self.map.save_point(set_name, row, column, x, y, z)
