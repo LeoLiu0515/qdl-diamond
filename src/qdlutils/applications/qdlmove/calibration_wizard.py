@@ -285,7 +285,7 @@ class CalibrationWizard():
         if self.map.fit_problem():
             self.text(self.map.fit_problem(), pady=(0, 6)).config(foreground=ERROR)
         elif self.map.fit() is None:
-            self.text('Some steps were skipped. Run Calibrate again.', 'Muted.TLabel')
+            self.text('Some steps were skipped. Start a New Setup (File menu).', 'Muted.TLabel')
         else:
             self.text('Click a cavity on the map to go there.', 'Muted.TLabel')
         self.footer('Start', self.close, [('Back', self.back, tk.LEFT)])

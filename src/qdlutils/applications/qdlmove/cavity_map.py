@@ -16,7 +16,7 @@ How a position is worked out:
      The sample is a bit rotated, which is why the steps are not exactly along x and y.
   2. O, Sd, Sr, u, v are found from the cavities you saved (least squares: the best fit
      through all of them). You need 3 sets (not in one line) and 3 cavities of one set
-     (not in one row or column). The Calibrate window works out which ones and walks you through it.
+     (not in one row or column). The setup (File > New Setup) works out which ones and walks you through it.
   3. The spacing is not perfectly even. So the guess is corrected by how much the nearest
      saved cavity differed from the formula.
   4. The diamond surface is tilted, so the focus (z) changes with position.
@@ -30,7 +30,7 @@ from datetime import datetime
 import numpy as np
 import yaml
 
-# The table you tick in the Calibrate window has this many rows and columns.
+# The table you tick in the setup has this many rows and columns.
 MAX_ROWS, MAX_COLUMNS = 8, 8
 # Before you set anything up: the sets of the lab sample (5 down on the left, 4 on the right),
 # and 4 rows x 12 columns of cavities in every set (cells that do not exist are just never clicked).
@@ -248,7 +248,7 @@ class CavityMap:
         for feature, step in ((1, set_down), (2, set_across), (3, number_step), (4, letter_step)):
             if feature in used and np.linalg.norm(step) < MIN_STEP_UM:
                 return ('Some saved positions are the same place. Move the stage to each cavity '
-                        'before saving it, or run Calibrate again.')
+                        'before saving it, or start a New Setup (File menu).')
         for first, second in ((set_down, set_across), (number_step, letter_step)):
             lengths = np.linalg.norm(first) * np.linalg.norm(second)
             if lengths < 1e-9:
@@ -256,7 +256,7 @@ class CavityMap:
             angle = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(first, second)) / lengths))))
             if abs(angle - 90.0) > MAX_SKEW_DEG:
                 return ('The saved positions do not form a regular grid. '
-                        'One of them is probably in the wrong place: check them or run Calibrate again.')
+                        'One of them is probably in the wrong place: check them or start a New Setup (File menu).')
         # A set must fit between its neighbours: if it is longer than the step to the next set, the
         # set size is wrong (or a position is), because sets on a real sample never overlap.
         lines, numbers = len(self.row_letters()), len(self.columns())
@@ -265,7 +265,7 @@ class CavityMap:
             if set_feature in used and cavity_feature in used and count > 1:
                 if np.linalg.norm(set_step) < (count - 0.5) * np.linalg.norm(cavity_step):
                     return (f'A set of {lines} \u00D7 {numbers} does not fit between the saved sets: '
-                            'they would overlap. Check the set size in Calibrate.')
+                            'they would overlap. Check the set size (File > New Setup).')
         return None
 
     def model_vectors(self):

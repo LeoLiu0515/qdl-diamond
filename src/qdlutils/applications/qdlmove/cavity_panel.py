@@ -4,7 +4,8 @@ Click a cavity on the map : pick it and move the micros (x, y) and the piezo z t
                             If its position was never saved it is a guess (see cavity_map.py);
                             with nothing to guess from, it is only picked.
 Save here                 : remember where the stage is now as the picked cavity.
-Calibrate                 : the guided setup (also shown by itself the first time), inside this window.
+File > New Setup          : the guided setup from the beginning (Cmd-N on a Mac, Ctrl-N on Windows;
+                            also shown by itself the first time), inside this window.
 
 Saved positions are kept in cavities.yaml, in the folder you start the program from.
 """
@@ -42,8 +43,6 @@ class CavityView():
                                 justify='left')
         self.status.pack(side=tk.TOP, anchor='w', pady=[10, 0])
 
-        self.calibrate_button = ttk.Button(self.base_frame, text='Calibrate', style='Link.TButton')
-        self.calibrate_button.pack(side=tk.BOTTOM, anchor='w')
 
     def hide(self):
         self.outer.pack_forget()
@@ -66,7 +65,7 @@ class CavityControl():
         logger.info(f'Cavity positions are kept in {CAVITY_FILE} (in the folder you start from).')
 
         self.gui.save_button.config(command=self.save_here)
-        self.gui.calibrate_button.config(command=self.calibrate)
+        self.add_menu()
         self.show_selected()
         if not self.map.configured:
             self.calibrate()              # first start: begin with the setup
@@ -107,8 +106,23 @@ class CavityControl():
         if text:
             logger.info(text)
 
+    def add_menu(self):
+        """File > New Setup..., in the menu bar (at the top of the screen on a Mac, of the window on Windows)."""
+        root = self.parent.root
+        mac = root.tk.call('tk', 'windowingsystem') == 'aqua'
+        menubar = tk.Menu(root)
+        file_menu = tk.Menu(menubar, tearoff=False)
+        file_menu.add_command(label='New Setup\u2026', command=self.calibrate,
+                              accelerator='Command-N' if mac else 'Ctrl+N')
+        menubar.add_cascade(label='File', menu=file_menu)
+        root.config(menu=menubar)
+        root.bind('<Command-n>' if mac else '<Control-n>', lambda event: self.calibrate())
+
     def calibrate(self):
-        """The setup replaces this panel inside the window; the map and the stage controls stay."""
+        """File > New Setup: the setup, from the beginning. It replaces this panel inside the window;
+        the map and the stage controls stay."""
+        if self.wizard is not None:
+            return                                   # already open
         self.gui.hide()
         self.wizard = CalibrationWizard(self.gui.root_frame, self, on_close=self.after_calibrate)
 

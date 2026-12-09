@@ -25,7 +25,7 @@ MUTED = '#C0C0C0'      # 10.9:1 on the window
 ACCENT = '#1F6FEB'     # the one colour (a deep blue, not a pastel): the main button, what is selected, you are here
 ACCENT_HOVER = '#388BFD'
 ACCENT_PRESSED = '#1658B8'
-ACCENT_TEXT = MUTED_TEXT = '#B4B4B4'   # quiet buttons (Set, Calibrate, Back) are grey text: blue is kept for what matters
+ACCENT_TEXT = MUTED_TEXT = '#B4B4B4'   # quiet buttons (Set, Back, Skip) are grey text: blue is kept for what matters
 QUIET_HOVER = '#1A1A1A'   # behind a quiet button while the mouse is on it
 ON_ACCENT = '#FFFFFF'     # text on the accent colour (4.6:1)
 OK = '#FFFFFF'         # saved: white text on a deep blue (8.3:1)
