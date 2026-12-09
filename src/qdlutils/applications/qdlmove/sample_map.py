@@ -36,6 +36,7 @@ class SampleMap:
         self.screen = None                # function: stage (x, y) -> canvas (x, y)
         self.rough = True                 # True until the setup has found the real layout
         self.problem = None               # a message when the saved positions look wrong
+        self.canvas.bind('<Destroy>', self.stop)
         self.redraw()
         self.tick()
 
@@ -139,9 +140,18 @@ class SampleMap:
     def tick(self):
         try:
             self.update_marker()
-            self.canvas.after(150, self.tick)
+            self.job = self.canvas.after(150, self.tick)
         except tk.TclError:
             pass                                          # the window was closed: stop updating
+
+    def stop(self, tkinter_event=None):
+        """Cancel the next update (called when the map is destroyed)."""
+        job = getattr(self, 'job', None)
+        if job is not None:
+            try:
+                self.canvas.after_cancel(job)
+            except tk.TclError:
+                pass
 
     def update_marker(self):
         self.canvas.delete('marker')
