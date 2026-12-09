@@ -184,7 +184,7 @@ class PositionControllerApplication():
         This function launches the application itself.
         '''
         # Set the title of the app window
-        self.root.title(APP_TITLE)
+        self.root.title(APP_TITLE + ('  (test version: simulated stage)' if self.cavity_application.is_test_version() else ''))
         # The window can be made bigger but never smaller than everything in it (nothing gets cut off)
         self.root.update_idletasks()
         self.root.minsize(self.root.winfo_reqwidth(), self.root.winfo_reqheight())

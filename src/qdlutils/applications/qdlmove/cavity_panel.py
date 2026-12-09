@@ -16,11 +16,16 @@ from tkinter import ttk
 
 from qdlutils.applications.qdlmove.calibration_wizard import CalibrationWizard
 from qdlutils.applications.qdlmove.cavity_map import CavityMap, SampleLibrary, display_name
+from qdlutils.applications.qdlmove.simulation import simulated_position
+from qdlutils.hardware.simulators.fake_positioner import FakePositioner
 from qdlutils.applications.qdlmove.style import ERROR, MAP_SAVED, MUTED, TEXT, make_card
 
 logger = logging.getLogger(__name__)
 
 MAX_Z_JUMP_UM = 10.0     # a click will not move the piezo z by more than this at once (safety)
+# Where the beam is = the micros + the piezos (all in um). +1: a positive piezo x (or y) moves the beam the same
+# way as a positive micro x (or y); the piezo config (invert_axis) is set so. Use -1 here if one is the other way.
+PIEZO_SIGN = (1.0, 1.0)
 PANEL_TEXT_WIDTH = 240   # long messages wrap at this width (pixels)
 
 
@@ -191,13 +196,39 @@ class CavityControl():
         else:
             self.go_to_cavity(*key)
 
+    # ---------- the test version (fake stages) ----------
+    def is_test_version(self) -> bool:
+        """True when every axis is a fake one (no hardware): then the setup offers made-up measurements."""
+        axes = ('MicroX', 'MicroY', 'PiezoX', 'PiezoY', 'PiezoZ')
+        return all(isinstance(self.parent.positioners[name], FakePositioner) for name in axes)
+
+    def use_test_data(self, key):
+        """Test version only: put the (fake) stage where a made-up sample has this cavity, as if you had
+        centred on its signal. The micros take it to the nearest 10 um and the piezos the rest, so both
+        are used, like a real fine-tuning."""
+        x, y, z = simulated_position(self.map, key)
+        micro_x, micro_y = round(x, -1), round(y, -1)
+        for axis, value in ((1, micro_x), (2, micro_y)):
+            self.set_entry_and_move(self.parent.micros_application, axis, value)
+        for axis, value in ((1, x - micro_x), (2, y - micro_y), (3, z)):
+            self.set_entry_and_move(self.parent.piezos_application, axis, value)
+
     # ---------- where the stage is now ----------
+    def axis_value(self, name: str) -> float:
+        """The last value sent to an axis (the window shows the same); 0 if nothing was sent yet."""
+        value = self.parent.positioners[name].last_write_value
+        return 0.0 if value is None else float(value)
+
+    def stage_state(self):
+        """(micro x, micro y, piezo x, piezo y, piezo z): everything the stage is made up of now."""
+        return (self.axis_value('MicroX'), self.axis_value('MicroY'),
+                self.axis_value('PiezoX'), self.axis_value('PiezoY'), self.axis_value('PiezoZ'))
+
     def current_position(self):
-        """(x, y, z) as the window shows them (last value sent to each axis)."""
-        positioners = self.parent.positioners
-        return (positioners['MicroX'].last_write_value,
-                positioners['MicroY'].last_write_value,
-                positioners['PiezoZ'].last_write_value)
+        """(x, y, z) of the beam as the window shows them: x and y are the micros AND the piezos together
+        (a cavity found with the piezo is not where the micros alone say), z is the piezo z."""
+        micro_x, micro_y, piezo_x, piezo_y, piezo_z = self.stage_state()
+        return (micro_x + PIEZO_SIGN[0] * piezo_x, micro_y + PIEZO_SIGN[1] * piezo_y, piezo_z)
 
     # ---------- go and save ----------
     def go_to_cavity(self, set_name: str, row: str, column: int):
@@ -208,7 +239,7 @@ class CavityControl():
         if kind is None:
             self.say(message, ERROR)               # nothing to go to; only picked
             return
-        self.say(self.move_stage(x, y, z), ERROR)
+        self.say(self.move_to((set_name, row, column), x, y, z, kind), ERROR)
         self.parent.root.focus_set()
 
     def save_cavity(self, set_name: str, row: str, column: int) -> bool:
@@ -216,12 +247,13 @@ class CavityControl():
         if the stage is exactly where another saved cavity is: it was not moved. The message is in
         `self.last_message`."""
         x, y, z = self.current_position()
+        micro_x, micro_y, piezo_x, piezo_y, _ = self.stage_state()
         other = self.map.same_place_as(set_name, row, column, x, y)
         if other is not None:
             self.last_message = f'Same position as {other}: move the stage first.'
             self.say(self.last_message, ERROR)
             return False
-        self.map.save_point(set_name, row, column, x, y, z)
+        self.map.save_point(set_name, row, column, x, y, z, micro=(micro_x, micro_y), piezo=(piezo_x, piezo_y))
         self.redraw_map()
         self.show_selected()
         problem = self.map.fit_problem()
@@ -242,6 +274,8 @@ class CavityControl():
         positioner = self.parent.positioners[positioner_name]
         if hasattr(positioner, 'is_valid_position'):                  # the micrometers
             return bool(positioner.is_valid_position(value))
+        if hasattr(positioner, 'min') and hasattr(positioner, 'max'):                  # the fake axes of the test version
+            return bool(positioner.min <= value <= positioner.max)
         if hasattr(positioner, 'validate_value') and hasattr(positioner, '_microns_to_volts'):   # the piezos
             try:
                 positioner.validate_value(positioner._microns_to_volts(value))
@@ -249,19 +283,40 @@ class CavityControl():
                 return False
         return True
 
+    def move_to(self, key, x: float, y: float, z: float, kind: str) -> str:
+        """Go to a cavity. A saved one: the stage is put back exactly as it was when it was saved (micros and
+        piezos). One that is only worked out (guessed): the micros go to x, y and the piezos x, y to 0, so the
+        piezos have all their range for the fine-tuning. Returns a short note if something was not moved."""
+        state = self.map.saved_state(*key) if kind == 'saved' else None
+        if state is not None:
+            return self.move_to_state(*state)
+        return self.move_stage(x, y, z)
+
     def move_stage(self, x: float, y: float, z: float = None) -> str:
-        """Move the micros to (x, y) and the piezo z to z, through the normal Go to boxes, so the
-        window readouts update as usual. z is only moved if it is a small step (safety).
-        Returns a short note if something was not moved ('' if all went)."""
-        if not (self.in_range('MicroX', x) and self.in_range('MicroY', y)):
-            return f'Not moved: x {x:.0f}, y {y:.0f} is outside the range of the micros.'
-        self.set_entry_and_move(self.parent.micros_application, 1, x)
-        self.set_entry_and_move(self.parent.micros_application, 2, y)
-        if z is None:
-            return ''
-        if not self.in_range('PiezoZ', z):
+        """The beam to (x, y): micros to (x, y) and piezo x, y to 0; piezo z to z. Everything goes through the
+        normal Go to boxes, so the window readouts update as usual. z is only moved if it is a small step
+        (safety). Returns a short note if something was not moved ('' if all went)."""
+        return self.move_to_state(x, y, 0.0, 0.0, z)
+
+    def move_to_state(self, micro_x: float, micro_y: float, piezo_x: float, piezo_y: float, z: float = None) -> str:
+        """Put the micros and the piezos at these values (everything is checked before anything moves, so
+        an axis that refuses cannot leave the stage half way)."""
+        for name, value in (('MicroX', micro_x), ('MicroY', micro_y)):
+            if not self.in_range(name, value):
+                return f'Not moved: {name} {value:.0f} is outside the range of the micros.'
+        for name, value in (('PiezoX', piezo_x), ('PiezoY', piezo_y)):
+            if not self.in_range(name, value):
+                return f'Not moved: {name} {value:.1f} is outside the piezo range.'
+        move_z = z is not None
+        if move_z and not self.in_range('PiezoZ', z):
             return f'z {z:.1f} is outside the piezo range: z not moved.'
-        jump = abs(z - self.current_position()[2])
+        self.set_entry_and_move(self.parent.micros_application, 1, micro_x)
+        self.set_entry_and_move(self.parent.micros_application, 2, micro_y)
+        self.set_entry_and_move(self.parent.piezos_application, 1, piezo_x)
+        self.set_entry_and_move(self.parent.piezos_application, 2, piezo_y)
+        if not move_z:
+            return ''
+        jump = abs(z - self.axis_value('PiezoZ'))
         if jump > MAX_Z_JUMP_UM:
             return f'z not moved (it would jump {jump:.1f} µm, limit {MAX_Z_JUMP_UM:.0f}).'
         self.set_entry_and_move(self.parent.piezos_application, 3, z)
@@ -271,8 +326,8 @@ class CavityControl():
         """Move to a cavity that was saved. Returns False if it was not saved (then nothing moves)."""
         if not self.map.is_saved(set_name, row, column):
             return False
-        x, y, z, _, _ = self.map.lookup(set_name, row, column)
-        self.move_stage(x, y, z)
+        x, y, z, kind, _ = self.map.lookup(set_name, row, column)
+        self.move_to((set_name, row, column), x, y, z, kind)
         return True
 
     @staticmethod

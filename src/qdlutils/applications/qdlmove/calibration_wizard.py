@@ -352,7 +352,7 @@ class CalibrationWizard():
         # near it, so only the fine-tuning is left.
         x, y, z, kind, _ = self.map.lookup(*key)
         if kind in ('guessed', 'saved') and self.map.position_source() != 'prior':     # (not from a typical layout)
-            self.control.move_stage(x, y, z)
+            self.control.move_to(key, x, y, z, kind)
         self.show_locate_page()
 
     # ---------- the start page ----------
@@ -497,6 +497,9 @@ class CalibrationWizard():
         self.text(f'Reference point {len(keys) + 1}', 'Title.TLabel', pady=(0, 2))
         self.text(f'of {total}', 'Muted.TLabel', pady=(0, 14))
         self.text('Click a cavity on the map.' + (' Far apart is more accurate.' if not keys else ''), pady=(0, 6))
+        if self.control.is_test_version():            # fake stages: made-up measurements for the demo
+            ttk.Button(self.card, text='Fill all with test data', command=self.fill_all_with_test_data).pack(
+                side=tk.TOP, fill=tk.X, pady=[18, 0], ipady=2)
         if not keys:
             row = ttk.Frame(self.card, style='Card.TFrame')
             row.pack(side=tk.TOP, fill=tk.X, pady=[14, 0])
@@ -515,6 +518,27 @@ class CalibrationWizard():
         self.step_message = self.text('', pady=(0, 0))
         self.step_message.config(foreground=ERROR)
         self.footer('Save position', self.save_step, [('Choose another', self.show_choose_page, tk.LEFT)])
+        if self.control.is_test_version():            # fake stages: made-up measurements for the demo
+            ttk.Button(self.card, text='Use test data', command=self.use_test_data).pack(side=tk.TOP, fill=tk.X, pady=[18, 0], ipady=2)
+
+    def use_test_data(self):
+        """Test version: the stage goes where a made-up sample has this cavity, and it is saved."""
+        self.control.use_test_data(self.target)
+        self.save_step()
+
+    def fill_all_with_test_data(self):
+        """Test version: every reference cavity still missing is chosen, found (made-up) and saved."""
+        same = self.mode == 'same'
+        wanted = [(name, *self.map.first_cavity()) for name in self.map.anchor_sets()] if same \
+            else [key[:3] for key in make_steps(self.map)]
+        total = self.map.reference_count(same)
+        for key in wanted:
+            if len(self.map.points) >= total:
+                break
+            if not self.map.is_saved(*key):
+                self.control.use_test_data(key)
+                self.control.save_cavity(*key)
+        self.show_choose_page()                       # all found: the setup is done
 
     def save_step(self):
         if not self.control.save_cavity(*self.target):

@@ -6,8 +6,9 @@ how far across). Every set is a grid of CAVITIES (row letter A, B, C, D and colu
 
 What is stored: one file per sample (folder cavity_samples, in the folder you start the program
 from), named after the sample. In it: the sample's name, when it was last used, which sets exist,
-for every cavity you saved the stage position x, y (micros, in um) and z (piezo, in um), and the
-sample's layout (see 5).
+for every cavity you saved the position x, y (micros + piezos together, in um) and z (piezo z, in um),
+how it was made up (micro x, y and piezo x, y, so the stage can be put back exactly as it was), and
+the sample's layout (see 5).
 
 How a position is worked out:
   1. The stage position of a cavity is a straight-line formula of five numbers:
@@ -44,6 +45,7 @@ MAX_ROWS, MAX_COLUMNS = 8, 8
 # and 4 rows x 12 columns of cavities in every set (cells that do not exist are just never clicked).
 MIN_STEP_UM = 5        # a step between neighbours shorter than this means several saved positions are the same place
 MAX_SKEW_DEG = 12      # lines of a grid may be this far from a right angle before the positions look wrong
+STATE_KEYS = ('micro_x', 'micro_y', 'piezo_x', 'piezo_y')
 LAYOUT_KEYS = ('origin', 'set_down', 'set_across', 'number', 'letter')
 MATCH_UM = 10.0          # same sample: saved positions may be off the layout by this much ...
 MATCH_FRACTION = 0.005   # ... plus this fraction of their distance apart (the sample does not change size)
@@ -119,6 +121,9 @@ class CavityMap:
             key = (str(p['set']), str(p['row']).upper(), int(p['col']))
             self.points[key] = {'x': float(p['x']), 'y': float(p['y']),
                                 'z': None if p.get('z') is None else float(p['z'])}
+            for extra in STATE_KEYS:                            # how x, y were made up (older files: not there)
+                if p.get(extra) is not None:
+                    self.points[key][extra] = float(p[extra])
         layout = data.get('layout')
         if layout and all(k in layout for k in LAYOUT_KEYS):
             self.layout = {k: [float(v) for v in layout[k]] for k in LAYOUT_KEYS}
@@ -232,10 +237,23 @@ class CavityMap:
         self.last_used = f'{datetime.now():%Y-%m-%d %H:%M:%S.%f}'      # sortable; the screen shows the date
         self.save()
 
-    def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None) -> None:
-        self.points[(set_name, row, column)] = {'x': float(x), 'y': float(y),
-                                                'z': None if z is None else float(z)}
+    def save_point(self, set_name: str, row: str, column: int, x: float, y: float, z: float = None,
+                   micro=None, piezo=None) -> None:
+        """Remember where this cavity is: x, y (micros + piezos together), z. `micro` = (x, y) of the micros and
+        `piezo` = (x, y) of the piezos, if known: then the stage can be put back exactly as it was."""
+        point = {'x': float(x), 'y': float(y), 'z': None if z is None else float(z)}
+        if micro is not None and piezo is not None:
+            point.update(zip(STATE_KEYS, (float(micro[0]), float(micro[1]), float(piezo[0]), float(piezo[1]))))
+        self.points[(set_name, row, column)] = point
         self.save()
+
+    def saved_state(self, set_name: str, row: str, column: int):
+        """How the saved cavity was made up: (micro x, micro y, piezo x, piezo y, z), or None if it was not
+        recorded (older files) or the cavity was never saved."""
+        point = self.points.get((set_name, row, column))
+        if point is None or not all(k in point for k in STATE_KEYS):
+            return None
+        return (point['micro_x'], point['micro_y'], point['piezo_x'], point['piezo_y'], point['z'])
 
     # ---------- the straight-line formula ----------
     def _features(self, key):

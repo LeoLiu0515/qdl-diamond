@@ -380,6 +380,17 @@ def test_reference_cavities_that_cannot_reach_everywhere_are_completed_from_a_ty
     assert spread.finish_setup() is False                 # a fully measured sample is not "estimated"
 
 
+def test_a_saved_cavity_remembers_micro_and_piezo_and_old_files_still_load():
+    m = new_map()
+    m.set_sample(['11', '21', '22'])
+    m.save_point('11', 'A', 1, 11703.4, 9697.9, 1.5, micro=(11700.0, 9700.0), piezo=(3.4, -2.1))
+    m.save_point('21', 'B', 2, 11800.0, 9300.0, 1.0)                           # no state given: like an old file
+    again = CavityMap(m.path)
+    assert again.saved_state('11', 'A', 1) == (11700.0, 9700.0, 3.4, -2.1, 1.5)   # put back exactly as it was
+    assert again.points[('11', 'A', 1)]['x'] == 11703.4                             # x, y = micro + piezo
+    assert again.saved_state('21', 'B', 2) is None and again.saved_state('22', 'A', 1) is None
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
