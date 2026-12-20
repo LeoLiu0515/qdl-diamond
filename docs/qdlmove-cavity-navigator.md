@@ -125,3 +125,8 @@ made up).
   (WinSpec/32 runs only on old Windows, the spectrometer PC is Windows 7); optional piezo-z autofocus.
 - A `z` limit for arrow-key stepping does not exist (the original has none either); keep the piezo step small
   near the objective.
+
+## Credits
+
+Written by Leo Liu with Claude (Anthropic's AI assistant) as the coding assistant, at the request of
+Chunchi Wu (12/2/2026 meeting). Not reviewed by the lab yet and not tested on the real stage.
