@@ -23,6 +23,8 @@ standard and commonly used experiments:
 
 * `qdlmove`: Customizable graphical interface for position control, reconfigurable 
   for mutltiple positioners.
+  This branch (`leo/cavity-map`) adds a map of the sample on top of it: click a cavity and the
+  stage goes there. See [Cavity Navigator](#qdlmove-cavity-navigator-this-branch).
 * `qdlple`: Reconfigurable resonant excitation (photoluminescence excitation)
   spectroscopy. 
 * `qdlscan`:  Reconfigurable 1-d and 2-d confocal scan imaging.
@@ -37,6 +39,23 @@ Modifications to include additional hardware should also be relatively straightf
 Finally, in the case where a custom one-off, experiment is required, many of the controllers 
 and hardware interfaces can be utilized directly without the development of a GUI
 or application.
+
+### `qdlmove` Cavity Navigator (this branch)
+
+A map-based way to move between the cavities of a sample: you choose a few reference cavities when a
+sample is put on the stage, and then click any cavity on the map to go there (micros and piezos). The
+original `qdlmove` controls are unchanged. Samples are saved by name, one file each in `cavity_samples/`.
+
+```
+pip install numpy pyyaml pyserial nidaqmx          # all the test version needs (plus tkinter)
+git clone -b leo/cavity-map https://github.com/LeoLiu0515/qdl-diamond.git
+```
+
+* Try it without hardware: double-click `tools\run_qdlmove_sim_ready.bat` (Windows), or
+  `PYTHONPATH=src python tools/run_qdlmove_sim_ready.py` (Mac / Linux).
+* Real stage: `tools\run_qdlmove_real.bat` (read the checklist first).
+* Full guide: [docs/qdlmove-cavity-navigator.md](docs/qdlmove-cavity-navigator.md).
+  It is not tested on the real stage yet.
 
 ### Intended usage
 With the release of `v1.0.0` we are no longer actively developing features for the main 

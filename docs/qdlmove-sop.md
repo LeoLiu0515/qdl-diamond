@@ -1,5 +1,7 @@
 # `qdlmove`
 
+> On the branch `leo/cavity-map` there is also a map of the sample (click a cavity to go there): see [qdlmove-cavity-navigator.md](qdlmove-cavity-navigator.md).
+
 `qdlmove` is a simple application for getting, setting, and stepping different axes of the various positioners used in a microscope setup. 
 It has a generic structure capable being augmented to include additional positioners of different types (not necessarily just stage control but also automated mirrors, galvos, etc.).
 

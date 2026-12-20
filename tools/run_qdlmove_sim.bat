@@ -2,8 +2,11 @@
 rem Opens qdlmove with FAKE stages (no hardware). Double-click this file.
 rem It uses the code in this folder only; it does not change anything installed.
 rem Its samples are kept in the folder sim_samples, apart from the real ones.
-rem If it says "python.exe not found", change the environment name on the next line.
-set PYEXE=%USERPROFILE%\anaconda3\envs\qdldiamond\python.exe
+rem Which Python: the PYEXE line below is the lab PC's conda environment. If that file is not there
+rem (for example on a laptop), the "python" found on the PATH is used instead (it needs numpy, PyYAML,
+rem pyserial and nidaqmx; see docs/qdlmove-cavity-navigator.md). You can also set PYEXE yourself.
+if not defined PYEXE set PYEXE=%USERPROFILE%\anaconda3\envs\qdldiamond\python.exe
+if not exist "%PYEXE%" set PYEXE=python
 cd /d "%~dp0.."
 set PYTHONPATH=%CD%\src
 set TOOLS=%CD%\tools
